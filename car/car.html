@@ -1,0 +1,3246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>3D汽车驾驶模拟器</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- 引入 EXRLoader 和 PMREM 相关组件 -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/EXRLoader.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/pmrem/PMREMGenerator.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/pmrem/PMREMCubeUVPacker.min.js"></script>
+    <!-- 引入 PeerJS 库 -->
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        /* === 新增：禁止文字选取 === */
+        body {
+            overflow: hidden;
+            background: #000;
+            color: white;
+            touch-action: none;
+            user-select: none; /* 禁止选取文字 */
+        }
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        #canvasContainer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        #uiContainer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        /* === 移除标题 === */
+        #title {
+            display: none; /* 隐藏标题 */
+        }
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            pointer-events: auto;
+            z-index: 10;
+        }
+        #controls h3 {
+            margin-bottom: 10px;
+            color: #4fc3f7;
+        }
+        .control-group {
+            margin-bottom: 10px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9rem;
+        }
+        input[type="range"] {
+            width: 200px;
+        }
+        button {
+            background: #2196f3;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #0d8bf2;
+        }
+        #settingsPanel {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(30, 30, 40, 0.95);
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.7);
+            width: 600px; /* 增加宽度 */
+            max-width: 90%;
+            pointer-events: auto;
+            z-index: 20;
+            display: none;
+        }
+        #settingsPanel h2 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #4fc3f7;
+        }
+        .setting-group {
+            margin-bottom: 20px;
+        }
+        .setting-group h3 {
+            margin-bottom: 10px;
+            color: #81d4fa;
+        }
+        .setting-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .setting-row label {
+            flex: 1;
+        }
+        .setting-row input, .setting-row select {
+            flex: 1;
+            margin-left: 10px;
+            padding: 5px;
+            border-radius: 3px;
+            border: 1px solid #555;
+            background: #333;
+            color: white;
+        }
+        #closeSettings {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            background: none;
+            border: none;
+            color: #aaa;
+            font-size: 1.5rem;
+            cursor: pointer;
+        }
+        #stats {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            pointer-events: auto;
+            z-index: 10;
+        }
+        #speedometer {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 150px;
+            height: 150px;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #speedText {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #4fc3f7;
+        }
+        #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 30;
+        }
+        #startScreen h1 {
+            font-size: 3rem;
+            margin-bottom: 20px;
+            color: #4fc3f7;
+            text-shadow: 0 0 10px rgba(79, 195, 247, 0.5);
+        }
+        #startScreen p {
+            font-size: 1.2rem;
+            max-width: 600px;
+            text-align: center;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+        #startButton {
+            background: linear-gradient(to right, #2196f3, #21cbf3);
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.3s, box-shadow 0.3s;
+            box-shadow: 0 0 20px rgba(33, 150, 243, 0.5);
+        }
+        #startButton:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(33, 150, 243, 0.8);
+        }
+        .key {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin: 0 3px;
+        }
+        #viewControls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            pointer-events: auto;
+            z-index: 10;
+            display: none;
+        }
+        #notification {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            z-index: 40;
+            display: none;
+        }
+        #boostIndicator {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #boostBar {
+            width: 100px;
+            height: 10px;
+            background: #333;
+            border-radius: 5px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+        #boostFill {
+            height: 100%;
+            background: linear-gradient(to right, #4CAF50, #FFC107, #FF5722);
+            width: 0%;
+            transition: width 0.1s;
+        }
+        #announcementScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: black;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 1;
+            transition: opacity 1s;
+            cursor: pointer;
+        }
+        #announcementContent {
+            max-width: 800px;
+            text-align: center;
+            line-height: 1.6;
+            font-size: 1.1rem;
+            color: white;
+        }
+        #announcementContent h1 {
+            font-size: 2rem;
+            margin-bottom: 20px;
+            color: #4fc3f7;
+        }
+        #announcementContent h2 {
+            color: #81d4fa;
+            margin: 15px 0 8px;
+            font-size: 1.3rem;
+        }
+        #announcementContent ul {
+            text-align: left;
+            padding-left: 30px;
+            margin: 8px 0 15px;
+            font-size: 1rem;
+        }
+        #announcementContent li {
+            margin-bottom: 6px;
+        }
+        #developerInfo {
+            position: absolute;
+            bottom: 30px;
+            width: 100%;
+            text-align: center;
+            color: #aaa;
+            font-size: 1.1rem;
+        }
+        #clickHint {
+            position: absolute;
+            bottom: 70px;
+            width: 100%;
+            text-align: center;
+            color: #4fc3f7;
+            font-size: 1rem;
+            animation: pulse 2s infinite;
+        }
+        /* === 新的加载动画界面 === */
+        #optimizedLoadingScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 35;
+            opacity: 1;
+            transition: opacity 0.5s ease-in-out;
+        }
+        #loadingCircleContainer {
+            position: relative;
+            width: 200px;
+            height: 200px;
+            margin-bottom: 30px;
+        }
+        #loadingCircle {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 10px solid rgba(255, 255, 255, 0.2);
+            border-top: 10px solid #4CAF50; /* 默认绿色 */
+            animation: spin 1s linear infinite;
+            box-sizing: border-box;
+            box-shadow: 0 0 20px rgba(76, 175, 80, 0.5); /* 绿色发光 */
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        #loadingCheck, #loadingCross {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 80px;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+        }
+        #loadingCheck {
+            color: #4CAF50; /* 绿色对勾 */
+        }
+        #loadingCross {
+            color: #F44336; /* 红色叉 */
+        }
+        #loadingMainText {
+            font-size: 1.8rem;
+            margin-bottom: 15px;
+            text-align: center;
+            color: #fff;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+            transition: color 0.5s ease-in-out;
+        }
+        #loadingSubText {
+            font-size: 1.2rem;
+            color: #aaa;
+            text-align: center;
+            min-height: 1.5em; /* 保持高度稳定 */
+        }
+        /* === WebRTC 多人游戏 UI 样式 === */
+        #multiplayerPanel {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(30, 30, 40, 0.95);
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.7);
+            width: 500px;
+            max-width: 90%;
+            pointer-events: auto;
+            z-index: 25;
+            display: none;
+        }
+        #multiplayerPanel h2 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #4fc3f7;
+        }
+        #multiplayerPanel input, #multiplayerPanel button {
+             margin: 10px 5px;
+             padding: 8px 15px;
+             border-radius: 5px;
+             border: 1px solid #555;
+             background: #333;
+             color: white;
+        }
+        #multiplayerPanel button {
+            background: #2196f3;
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        #multiplayerPanel button:hover {
+            background: #0d8bf2;
+        }
+        #roomIdDisplay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            pointer-events: none;
+            z-index: 10;
+            display: none;
+        }
+        #playerList {
+            margin-top: 20px;
+            max-height: 200px;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .player-item {
+            margin: 5px 0;
+            padding: 5px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+        #closeMultiplayer {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            background: none;
+            border: none;
+            color: #aaa;
+            font-size: 1.5rem;
+            cursor: pointer;
+        }
+        #connectionStatus {
+            position: absolute;
+            top: 60px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 0.8rem;
+            pointer-events: none;
+            z-index: 10;
+            color: #FFC107;
+            display: none;
+        }
+        .connected {
+            color: #4CAF50 !important;
+        }
+        .disconnected {
+            color: #F44336 !important;
+        }
+        #ghostCarsInfo {
+             position: absolute;
+             bottom: 220px;
+             right: 20px;
+             background: rgba(0, 0, 0, 0.7);
+             padding: 10px;
+             border-radius: 5px;
+             font-size: 0.9rem;
+             pointer-events: none;
+             z-index: 10;
+             display: none;
+         }
+         #viewDistanceInfo {
+             position: absolute;
+             top: 100px;
+             left: 20px;
+             background: rgba(0, 0, 0, 0.7);
+             padding: 5px 10px;
+             border-radius: 5px;
+             font-size: 0.8rem;
+             pointer-events: none;
+             z-index: 10;
+         }
+        #mobileControls {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            display: none;
+            pointer-events: none;
+            z-index: 15;
+        }
+        .control-row {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 15px;
+        }
+        .virtual-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: white;
+            pointer-events: auto;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        .virtual-btn:active {
+             background: rgba(255, 255, 255, 0.4);
+         }
+        #mobileBoostBtn {
+            background: rgba(255, 193, 7, 0.3);
+            border-color: rgba(255, 193, 7, 0.7);
+        }
+        #mobileBoostBtn:active {
+            background: rgba(255, 193, 7, 0.6);
+        }
+        #mobileDriftBtn {
+            background: rgba(255, 0, 0, 0.3);
+            border-color: rgba(255, 0, 0, 0.7);
+        }
+        #mobileDriftBtn:active {
+            background: rgba(255, 0, 0, 0.6);
+        }
+        /* === 新增：移动端右上角按钮样式 === */
+        #mobileTopRightControls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: none; /* 默认隐藏，仅在移动端显示 */
+            pointer-events: auto; /* 允许按钮被点击 */
+            z-index: 10;
+        }
+        #mobileTopRightControls button {
+            margin: 5px;
+            padding: 8px 12px;
+            font-size: 0.9rem;
+        }
+        #mobileViewBtn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1rem;
+            color: white;
+            pointer-events: auto;
+            display: none;
+        }
+        #mobileViewBtn:active {
+            background: rgba(0, 0, 0, 0.7);
+        }
+        /* === 新增：聊天 UI 样式 === */
+        #chatInputOverlay {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            display: none;
+            z-index: 15;
+            pointer-events: auto;
+        }
+        #chatInput {
+            padding: 5px;
+            border-radius: 3px;
+            border: 1px solid #555;
+            background: #333;
+            color: white;
+            width: 300px;
+        }
+        #chatMessages {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 250px;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 14;
+            pointer-events: none;
+        }
+        .chat-message {
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 8px 12px;
+            margin-bottom: 5px;
+            border-radius: 15px;
+            word-wrap: break-word;
+            opacity: 1;
+            transition: opacity 1s ease-out;
+        }
+        .chat-message.fade-out {
+            opacity: 0;
+        }
+        .chat-message .sender {
+            font-weight: bold;
+            color: #4fc3f7;
+        }
+        /* 移动端聊天按钮 */
+        #mobileChatBtn {
+            background: rgba(0, 100, 0, 0.3);
+            border-color: rgba(0, 100, 0, 0.7);
+            font-size: 1rem;
+        }
+        #mobileChatBtn:active {
+            background: rgba(0, 100, 0, 0.6);
+        }
+        @keyframes pulse {
+            0% { opacity: 0.5; }
+            50% { opacity: 1; }
+            100% { opacity: 0.5; }
+        }
+        @keyframes rotate {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* 自定义房间ID输入框样式 */
+        #customRoomIdInput {
+            width: calc(100% - 20px);
+            margin: 10px auto;
+            display: block;
+        }
+        #customRoomIdInput::placeholder {
+            color: #aaa;
+        }
+        /* === 新增：小地图样式 === */
+        #miniMapBtn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1rem;
+            color: white;
+            pointer-events: auto;
+            z-index: 10;
+        }
+        #miniMapBtn:active {
+            background: rgba(0, 0, 0, 0.7);
+        }
+        #miniMapContainer {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 600px;
+            height: 600px;
+            background: rgba(0, 0, 0, 0.8); /* 80% 透明度 */
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 10px;
+            z-index: 100;
+            display: none; /* 默认隐藏 */
+            pointer-events: auto;
+            overflow: hidden;
+        }
+        #miniMapCanvas {
+            width: 100%;
+            height: 100%;
+        }
+        #closeMiniMapBtn {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            background: none;
+            border: none;
+            color: #aaa;
+            font-size: 1.5rem;
+            cursor: pointer;
+            z-index: 101;
+        }
+        /* 移动端按钮位置 */
+        #mobileMiniMapBtn {
+            position: absolute;
+            top: 80px; /* 在设置和多人按钮下方 */
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1rem;
+            color: white;
+            pointer-events: auto;
+            display: none; /* 默认隐藏 */
+        }
+        #mobileMiniMapBtn:active {
+            background: rgba(0, 0, 0, 0.7);
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="canvasContainer"></div>
+        <div id="uiContainer">
+            <!-- #title 已被隐藏 -->
+            <div id="roomIdDisplay">房间 ID: <span id="roomIdValue">--</span></div>
+            <div id="connectionStatus">正在连接到专属服务器...</div>
+            <div id="viewDistanceInfo">视距: <span id="viewDistanceValue">3.0</span> km</div> <!-- 修改文本 -->
+            <div id="ghostCarsInfo">其他玩家: <span id="ghostCarCount">0</span></div>
+            <!-- 新增：聊天消息显示区 -->
+            <div id="chatMessages"></div>
+            <div id="controls">
+                <h3>车辆控制</h3>
+                <div class="control-group">
+                    <label>W/↑ - 加速</label>
+                    <label>S/↓ - 刹车/倒车</label>
+                    <label>A/← - 左转</label>
+                    <label>D/→ - 右转</label>
+                    <label>Space - 急刹</label> <!-- 新增 -->
+                    <label>C - 轻微刹车+漂移</label>
+                    <label>Shift - 涡轮增压(限速900)</label>
+                    <label>Tab - 重置位置</label> <!-- 新增 -->
+                    <label>鼠标左键 - 移动视角</label>
+                    <label>T - 打开聊天</label>
+                </div>
+                <button id="settingsButton">游戏设置</button>
+                <button id="multiplayerButton">多人游戏</button>
+                <!-- 新增：小地图按钮 -->
+                <button id="miniMapBtn">🗺️</button>
+            </div>
+            <div id="viewControls">
+                <h3>视角控制</h3>
+                <div class="control-group">
+                    <label>按住鼠标左键并拖动 - 360度旋转视角</label>
+                    <label>ESC - 返回设置</label>
+                </div>
+            </div>
+            <div id="stats">
+                <div>FPS: <span id="fpsCounter">0</span></div>
+                <div>画质: <span id="qualityLevel">高</span></div>
+                <div>视角: <span id="viewMode">跟随</span></div>
+            </div>
+            <div id="boostIndicator">
+                涡轮增压: <span id="boostStatus">关闭</span>
+                <div id="boostBar">
+                    <div id="boostFill"></div>
+                </div>
+            </div>
+            <div id="speedometer">
+                <div id="speedText">0 km/h</div>
+            </div>
+            <!-- 新增的移动端虚拟按键 -->
+            <div id="mobileControls">
+                <div class="control-row">
+                    <div class="virtual-btn" id="mobileUpBtn">↑</div>
+                </div>
+                <div class="control-row">
+                    <div class="virtual-btn" id="mobileLeftBtn">←</div>
+                    <div class="virtual-btn" id="mobileDownBtn">↓</div>
+                    <div class="virtual-btn" id="mobileRightBtn">→</div>
+                </div>
+                <div class="control-row">
+                    <div class="virtual-btn" id="mobileDriftBtn">C</div>
+                    <div class="virtual-btn" id="mobileBoostBtn">Shift</div>
+                    <div class="virtual-btn" id="mobileChatBtn">T</div> <!-- 新增移动端聊天按钮 -->
+                </div>
+            </div>
+            <!-- 新增的移动端右上角按钮 -->
+            <div id="mobileTopRightControls">
+                <button id="mobileSettingsBtn">⚙️</button>
+                <button id="mobileMultiplayerBtn">👥</button>
+                <!-- 新增：移动端小地图按钮 -->
+                <button id="mobileMiniMapBtn">🗺️</button>
+            </div>
+            <div id="mobileViewBtn">👁️</div>
+        </div>
+        <div id="settingsPanel">
+            <button id="closeSettings">×</button>
+            <h2>游戏设置</h2>
+            <div style="display: flex; gap: 20px;"> <!-- 左右布局容器 -->
+                <div style="flex: 1;"> <!-- 左侧列 -->
+                    <div class="setting-group">
+                        <h3>画质设置</h3>
+                        <div class="setting-row">
+                            <label for="quality">画质等级:</label>
+                            <select id="quality">
+                                <option value="low">低</option>
+                                <option value="medium" selected>中</option>
+                                <option value="high">高</option>
+                                <option value="ultra">超高</option>
+                            </select>
+                        </div>
+                        <div class="setting-row">
+                            <label for="antialiasing">抗锯齿:</label>
+                            <select id="antialiasing">
+                                <option value="off">关闭</option>
+                                <option value="fxaa" selected>FXAA</option>
+                                <option value="smaa">SMAA</option>
+                            </select>
+                        </div>
+                        <div class="setting-row">
+                            <label for="shadows">阴影质量:</label>
+                            <select id="shadows">
+                                <option value="off">关闭</option>
+                                <option value="low">低</option>
+                                <option value="medium" selected>中</option>
+                                <option value="high">高</option>
+                            </select>
+                        </div>
+                    </div>
+                    <!-- === 修改：新增自定义画质设置 === -->
+                    <div class="setting-group">
+                        <h3>自定义画质</h3>
+                        <div class="setting-row">
+                            <label for="customQualityToggle">启用自定义画质:</label>
+                            <input type="checkbox" id="customQualityToggle">
+                        </div>
+                        <div id="customQualityOptions" style="display: none; margin-top: 10px;">
+                            <div class="setting-row">
+                                <label for="customSkyQuality">天空画质:</label>
+                                <select id="customSkyQuality">
+                                    <option value="low">低</option>
+                                    <option value="medium" selected>中</option>
+                                    <option value="high">高</option>
+                                    <option value="ultra">超高</option>
+                                </select>
+                            </div>
+                            <div class="setting-row">
+                                <label for="customGroundQuality">草地画质:</label>
+                                <select id="customGroundQuality">
+                                    <option value="low">低</option>
+                                    <option value="medium" selected>中</option>
+                                    <option value="high">高</option>
+                                    <option value="ultra">超高</option>
+                                </select>
+                            </div>
+                            <div class="setting-row">
+                                <label for="customBuildingQuality">房屋画质:</label>
+                                <select id="customBuildingQuality">
+                                    <option value="low">低</option>
+                                    <option value="medium" selected>中</option>
+                                    <option value="high">高</option>
+                                    <option value="ultra">超高</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- === 修改结束 === -->
+                    <!-- === 新增：视距设置 === -->
+                    <div class="setting-group">
+                        <h3>视距设置</h3>
+                        <div class="setting-row">
+                            <label for="viewDistance">视距:</label>
+                            <input type="range" id="viewDistance" min="0.5" max="10" step="0.1" value="3.0">
+                            <span id="viewDistanceValueDisplay">3.0 km</span> <!-- 新增显示 -->
+                        </div>
+                    </div>
+                    <!-- === 修改结束 === -->
+                </div>
+                <div style="flex: 1;"> <!-- 右侧列 -->
+                    <div class="setting-group">
+                        <h3>性能设置</h3>
+                        <!-- === 新增：帧率限制设置 === -->
+                        <div class="setting-row">
+                            <label for="frameLimit">帧率限制:</label>
+                            <select id="frameLimit">
+                                <option value="unlimited">无限制</option>
+                                <option value="vsync">垂直同步</option>
+                                <option value="custom" selected>自定义</option>
+                            </select>
+                        </div>
+                        <div class="setting-row" id="customFrameRateRow" style="display: flex; align-items: center;">
+                            <label for="customFrameRate">自定义帧率:</label>
+                            <input type="range" id="customFrameRate" min="5" max="230" step="5" value="60">
+                            <span id="customFrameRateValueDisplay">60 帧</span> <!-- 新增显示 -->
+                        </div>
+                        <!-- === 修改结束 === -->
+                    </div>
+                    <div class="setting-group">
+                        <h3>控制设置</h3>
+                        <div class="setting-row">
+                            <label for="sensitivity">鼠标灵敏度:</label>
+                            <input type="range" id="sensitivity" min="0.1" max="2" step="0.1" value="1">
+                        </div>
+                        <div class="setting-row">
+                            <label for="fov">视野角度:</label>
+                            <input type="range" id="fov" min="60" max="120" value="75">
+                        </div>
+                        <div class="setting-row">
+                            <label for="turnSensitivity">转向灵敏度:</label>
+                            <input type="range" id="turnSensitivity" min="0.01" max="0.2" step="0.01" value="0.05">
+                        </div>
+                    </div>
+                    <div class="setting-group">
+                        <h3>物理设置</h3>
+                        <div class="setting-row">
+                            <label for="driftIntensity">漂移强度:</label>
+                            <input type="range" id="driftIntensity" min="0.1" max="2" step="0.1" value="1">
+                        </div>
+                        <div class="setting-row">
+                            <label for="collisionSensitivity">碰撞敏感度:</label>
+                            <input type="range" id="collisionSensitivity" min="0.1" max="2" step="0.1" value="0.5">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <button id="applySettings">应用设置</button>
+            <!-- 移除 #startGame 按钮 -->
+        </div>
+        <!-- 新增：聊天输入框 -->
+        <div id="chatInputOverlay">
+            <input type="text" id="chatInput" placeholder="输入消息并按回车发送...">
+        </div>
+        <div id="multiplayerPanel">
+            <button id="closeMultiplayer">×</button>
+            <h2>多人游戏 (WebRTC)</h2>
+            <p>你的ID (告诉朋友): <strong><span id="myPeerId">连接中...</span></strong> <button id="copyPeerIdBtn">复制ID</button></p> <!-- 新增复制按钮 -->
+            <!-- 新增：自定义房间ID输入框 -->
+            <label for="customRoomIdInput">自定义房间ID (留空则随机):</label>
+            <input type="text" id="customRoomIdInput" placeholder="例如: myAwesomeRoom">
+            <button id="createRoomBtn">创建房间</button>
+            <br>
+            <input type="text" id="joinRoomInput" placeholder="输入对方的ID">
+            <button id="joinRoomBtn">加入房间</button>
+            <div id="playerList">
+                <h3>房间玩家:</h3>
+                <div id="playerListContent">等待连接...</div>
+            </div>
+             <p style="color: #FFC107; font-size: 0.8rem; margin-top: 10px;">注意：当前版本支持多人连接到同一主机，但非标准房间。主机性能和网络影响体验。</p>
+        </div>
+        <!-- === 新的加载动画界面 === -->
+        <div id="optimizedLoadingScreen">
+            <div id="loadingCircleContainer">
+                <div id="loadingCircle"></div>
+                <div id="loadingCheck">✓</div>
+                <div id="loadingCross">✕</div>
+            </div>
+            <div id="loadingMainText">正在切换画质</div>
+            <div id="loadingSubText">加载中...</div>
+        </div>
+        <div id="announcementScreen">
+            <div id="announcementContent">
+                <h1>3D汽车驾驶模拟器</h1> <!-- 修改标题 -->
+                <h2>游戏公告</h2>
+                <p>欢迎来到3D汽车驾驶模拟器！</p>
+                <h2>注意事项</h2>
+                <ul>
+                    <li>本游戏为3D汽车驾驶模拟器，提供沉浸式驾驶体验</li>
+                    <li>请遵守交通规则，安全驾驶，使用WASD或方向键控制车辆移动</li>
+                    <li>按住Shift键可激活涡轮增压（限速900km/h），按C键可进行轻微刹车并实现超真实漂移</li>
+                    <li>按住鼠标左键并拖动可360度旋转视角，车辆与环境物体具有真实碰撞检测</li>
+                    <li>高速行驶时请注意控制转向，避免失控，游戏过程中可随时按ESC键返回设置菜单</li>
+                    <li>建议使用Chrome浏览器以获得最佳体验</li>
+                </ul>
+                <h2>操作说明</h2>
+                <ul>
+                    <li>加速：W键或↑键，刹车/倒车：S键或↓键</li>
+                    <li>左转：A键或←键，右转：D键或→键</li>
+                    <li>漂移：C键，涡轮增压：Shift键</li>
+                    <li>视角控制：鼠标左键+拖动，返回菜单：ESC键</li>
+                    <li>文本聊天：按T键打开输入框</li>
+                </ul>
+            </div>
+            <div id="developerInfo">此游戏由Flight浮木开发</div>
+            <div id="clickHint">点击鼠标左键跳过公告</div>
+        </div>
+        <div id="startScreen">
+            <h1>3D汽车驾驶模拟器</h1> <!-- 修改标题 -->
+            <p>体验最真实的驾驶感受！使用 <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> 键控制车辆，<span class="key">C</span> 键轻微刹车漂移，<span class="key">Shift</span> 键涡轮增压，按住鼠标左键拖动来360度旋转视角。调整设置以获得最佳性能和画质平衡。</p>
+            <button id="startButton">开始游戏</button>
+        </div>
+        <div id="notification">
+            <h2>视角模式</h2>
+            <p>当前视角: <span id="currentView">跟随</span></p>
+        </div>
+        <!-- === 新增：小地图容器 === -->
+        <div id="miniMapContainer">
+            <button id="closeMiniMapBtn">×</button>
+            <canvas id="miniMapCanvas"></canvas>
+        </div>
+    </div>
+    <script>
+        // 主要变量
+        let scene, camera, renderer, car, controls;
+        let clock = new THREE.Clock();
+        let keys = {};
+        let speed = 0;
+        let maxSpeed = 400;
+        let turboMaxSpeed = 900;
+        let acceleration = 0;
+        let steering = 0;
+        let isHandbrake = false;
+        let isTurbo = false;
+        let stats = { fps: 0 };
+        let frontLeftWheel, frontRightWheel, rearLeftWheel, rearRightWheel;
+        let isMouseDragging = false;
+        let isTouchDragging = false;
+        let mouseX = 0, mouseY = 0;
+        let touchStartX = 0, touchStartY = 0;
+        let cameraAngleX = 0;
+        let cameraAngleY = 0;
+        let lastMouseX = 0;
+        let lastMouseY = 0;
+        let cameraDistance = 15;
+        let cameraHeight = 5;
+        let roadPoints = [];
+        let roadObjects = [];
+        let buildings = [];
+        let trees = [];
+        let particleSystem;
+        let driftParticleSystem;
+        let boostLevel = 0;
+        let collisionCooldown = 0;
+        let carBoundingBox;
+        let buildingBoundingBoxes = [];
+        let previousCarRotation = 0;
+        let loadingProgress = 0;
+        let gameStarted = false;
+        let cameraInitialized = false;
+        let announcementSkipped = false;
+        let collisionResponse = false;
+        let collisionResponseTimer = 0;
+        let cameraTargetPosition = new THREE.Vector3();
+        let cameraLookAtPosition = new THREE.Vector3();
+        // === WebRTC 多人游戏变量 ===
+        let peer = null; // PeerJS 对象
+        let connections = {}; // 存储所有活动的连接 { peerId: connection }
+        let playerId = null; // 你的 Peer ID (将由 PeerJS 生成)
+        let ghostCars = {}; // 存储其他玩家的车辆 { peerId: { carObject, lastUpdate, state } }
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        let viewMode = 'follow';
+        // === 新增：聊天变量 ===
+        let chatInputActive = false;
+        // === 新增：优化的加载状态变量 ===
+        let peerJSReady = false;
+        let resourcesLoaded = false;
+        let peerJSFailed = false; // 新增：标记PeerJS是否尝试失败
+        // === 新增：小地图变量 ===
+        let miniMapCanvas, miniMapCtx;
+        let miniMapScale = 0.1; // 缩放比例，数值越小，地图越大
+        let miniMapVisible = false;
+        // === 新增：材质变量 ===
+        let groundMaterial = null;
+        let buildingMaterials = {}; // 缓存不同画质的材质 { quality: material }
+        let currentQuality = 'medium'; // 默认中等画质
+        let currentGroundQuality = 'medium';
+        let currentBuildingQuality = 'medium';
+        let currentSkyQuality = 'medium'; // 新增：当前天空画质
+        let useCustomQuality = false; // 是否使用自定义画质
+        // === 新增：视距变量 ===
+        let currentViewDistance = 3000; // 默认3km
+        // === 新增：设置缓存变量 ===
+        let lastAppliedSettings = {
+            quality: document.getElementById('quality')?.value || 'medium',
+            antialiasing: document.getElementById('antialiasing')?.value || 'fxaa',
+            shadows: document.getElementById('shadows')?.value || 'medium',
+            viewDistance: 3.0,
+            frameLimit: 'custom', // 默认自定义
+            customFrameRate: 60, // 默认60帧
+            customSkyQuality: 'medium', // 新增：缓存天空画质
+            customGroundQuality: 'medium', // 新增：缓存草地画质
+            customBuildingQuality: 'medium' // 新增：缓存房屋画质
+        };
+        // === 新增：帧率限制变量 ===
+        let targetFrameRate = 60; // 默认60帧
+        let frameTime = 1 / targetFrameRate;
+        let lastFrameTime = 0;
+        let frameLimitType = 'custom'; // 'unlimited', 'vsync', 'custom'
+        // === 新增：碰撞后状态变量 ===
+        let isCarDestroyed = false; // 标记车辆是否被摧毁
+        let carExplosionParticles = []; // 存储爆炸粒子
+        let explosionForce = 0; // 存储撞击力
+        let explosionDirection = new THREE.Vector3(); // 存储撞击方向
+        // === 新增：天空盒变量 ===
+        let currentSkyTexture = null; // 当前天空纹理
+        let skyBox = null; // 天空盒对象
+        let skyBoxMesh = null; // 天空盒网格对象
+        // === 新增：PMREMGenerator 用于处理 HDR/EXR 贴图 ===
+        let pmremGenerator = null;
+
+        // 初始化场景
+        function init() {
+            scene = new THREE.Scene();
+            // === 修改：设置默认背景色 (如果天空贴图加载失败) ===
+            scene.background = new THREE.Color(0x87CEEB); // 天空蓝
+            // === 修改结束 ===
+            // === 修改：调整雾效远距离参数 (视距 3km) ===
+            scene.fog = new THREE.Fog(0x87CEEB, 200, currentViewDistance); // <-- 使用变量
+            // === 修改结束 ===
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 10000);
+            camera.position.set(0, 10, 20);
+            // === 修改：强制使用高性能显卡 ===
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            // === 修改结束 ===
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap; // 更柔和的阴影
+            document.getElementById('canvasContainer').appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 30, 20);
+            // === 修改：启用阴影 ===
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            directionalLight.shadow.camera.near = 0.5;
+            directionalLight.shadow.camera.far = 1000;
+            directionalLight.shadow.camera.left = -100;
+            directionalLight.shadow.camera.right = 100;
+            directionalLight.shadow.camera.top = 100;
+            directionalLight.shadow.camera.bottom = -100;
+            scene.add(directionalLight);
+
+            // === 修改：创建带纹理的地面并启用阴影 ===
+            const groundGeometry = new THREE.PlaneGeometry(10000, 10000);
+            // 初始材质 (中等画质)
+            const initialGroundTexturePath = 'materials/ground/ground_diffuse_medium.jpg';
+            const initialGroundTexture = new THREE.TextureLoader().load(initialGroundTexturePath, function(texture) {
+                texture.wrapS = THREE.RepeatWrapping;
+                texture.wrapT = THREE.RepeatWrapping;
+                // === 修改：扩大草地纹理重复范围 ===
+                texture.repeat.set(1000, 1000); // 从 500 改为 1000
+            });
+            groundMaterial = new THREE.MeshStandardMaterial({
+                map: initialGroundTexture,
+                roughness: 0.9,
+                metalness: 0.1
+            });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true; // 地面接收阴影
+            scene.add(ground);
+
+            generateRoadPoints();
+            createRoad();
+            createCar();
+            createEnvironment();
+            createParticleSystems();
+
+            // === 新增：创建初始天空盒 (使用EXR) ===
+            // 注意：EXRLoader 通常需要从 three.js examples 中引入
+            // 例如: import { EXRLoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+            // 由于在HTML中直接引入比较麻烦，这里做一个简单的检查
+            // 如果 EXRLoader 存在，则尝试加载EXR，否则使用默认背景色
+            if (typeof THREE.EXRLoader !== 'undefined') {
+                console.log("EXRLoader found, attempting to load EXR sky.");
+                // 确保 PMREMGenerator 存在
+                if (THREE.PMREMGenerator) {
+                    pmremGenerator = new THREE.PMREMGenerator(renderer);
+                    pmremGenerator.compileEquirectangularShader(); // 预编译着色器
+                    createSkyBox(currentSkyQuality);
+                } else {
+                    console.warn("PMREMGenerator not found. Cannot process HDR/EXR for environment map. Using default background.");
+                    scene.background = new THREE.Color(0x87CEEB);
+                }
+            } else {
+                console.warn("EXRLoader not found. Sky will use default background color. Please ensure EXRLoader is included.");
+                // 如果加载器不存在，也设置默认背景
+                scene.background = new THREE.Color(0x87CEEB);
+            }
+
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('keyup', onKeyUp);
+            document.addEventListener('mousedown', onMouseDown);
+            document.addEventListener('mouseup', onMouseUp);
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+            if (isMobile) {
+                console.log("检测到移动设备");
+                document.getElementById('mobileControls').style.display = 'block';
+                document.getElementById('mobileViewBtn').style.display = 'block';
+                document.getElementById('mobileTopRightControls').style.display = 'block';
+                document.getElementById('mobileMiniMapBtn').style.display = 'block';
+                document.getElementById('controls').style.display = 'none';
+                setupVirtualButton('mobileUpBtn', ['w', 'arrowup']);
+                setupVirtualButton('mobileDownBtn', ['s', 'arrowdown']);
+                setupVirtualButton('mobileLeftBtn', ['a', 'arrowleft']);
+                setupVirtualButton('mobileRightBtn', ['d', 'arrowright']);
+                setupVirtualButton('mobileDriftBtn', null, () => isHandbrake = true, () => isHandbrake = false);
+                setupVirtualButton('mobileBoostBtn', null, () => isTurbo = true, () => isTurbo = false);
+                // 新增移动端聊天按钮
+                setupVirtualButton('mobileChatBtn', null, openChatInput, null);
+                document.getElementById('mobileViewBtn').addEventListener('click', toggleViewMode);
+                document.getElementById('mobileSettingsBtn').addEventListener('click', () => {
+                    document.getElementById('settingsPanel').style.display = 'block';
+                });
+                document.getElementById('mobileMultiplayerBtn').addEventListener('click', () => {
+                    document.getElementById('multiplayerPanel').style.display = 'block';
+                });
+                document.getElementById('mobileMiniMapBtn').addEventListener('click', toggleMiniMap);
+                renderer.domElement.addEventListener('touchstart', onTouchStart, false);
+                renderer.domElement.addEventListener('touchmove', onTouchMove, false);
+                renderer.domElement.addEventListener('touchend', onTouchEnd, false);
+            } else {
+                console.log("检测到桌面设备");
+                document.getElementById('mobileControls').style.display = 'none';
+                document.getElementById('mobileViewBtn').style.display = 'none';
+                document.getElementById('mobileTopRightControls').style.display = 'none';
+                document.getElementById('mobileMiniMapBtn').style.display = 'none';
+            }
+            document.getElementById('settingsButton').addEventListener('click', () => {
+                document.getElementById('settingsPanel').style.display = 'block';
+                document.getElementById('viewControls').style.display = 'none';
+            });
+            document.getElementById('closeSettings').addEventListener('click', () => {
+                document.getElementById('settingsPanel').style.display = 'none';
+            });
+            document.getElementById('applySettings').addEventListener('click', applySettings);
+            // === 新增：自定义画质开关事件 ===
+            document.getElementById('customQualityToggle').addEventListener('change', function() {
+                const customOptions = document.getElementById('customQualityOptions');
+                customOptions.style.display = this.checked ? 'block' : 'none';
+            });
+            // === 新增：视距滑动条事件 ===
+            document.getElementById('viewDistance').addEventListener('input', function() {
+                // 实时更新视距信息显示
+                const value = parseFloat(this.value).toFixed(1);
+                document.getElementById('viewDistanceValueDisplay').textContent = value;
+                document.getElementById('viewDistanceValueDisplay').textContent = value + ' km'; // 更新设置面板显示
+            });
+            // === 新增：自定义帧率滑动条事件 ===
+            document.getElementById('customFrameRate').addEventListener('input', function() {
+                const value = parseInt(this.value);
+                document.getElementById('customFrameRateValueDisplay').textContent = value + ' 帧'; // 更新设置面板显示
+            });
+            // === 新增：帧率限制选择事件 ===
+            document.getElementById('frameLimit').addEventListener('change', function() {
+                const selectedValue = this.value;
+                const customRow = document.getElementById('customFrameRateRow');
+                if (selectedValue === 'custom') {
+                    customRow.style.display = 'flex';
+                } else {
+                    customRow.style.display = 'none';
+                }
+            });
+            // 新增：聊天输入框事件
+            document.getElementById('chatInput').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    sendMessage();
+                }
+            });
+            document.getElementById('startButton').addEventListener('click', () => {
+                document.getElementById('startScreen').style.display = 'none';
+                gameStarted = true;
+                cameraInitialized = false;
+                resetCamera();
+            });
+            const announcementScreen = document.getElementById('announcementScreen');
+            announcementScreen.addEventListener('click', skipAnnouncement);
+            announcementScreen.addEventListener('touchstart', function(e) {
+                skipAnnouncement();
+            });
+            // === WebRTC 多人游戏按钮事件 ===
+            document.getElementById('multiplayerButton').addEventListener('click', () => {
+                document.getElementById('multiplayerPanel').style.display = 'block';
+            });
+            document.getElementById('closeMultiplayer').addEventListener('click', () => {
+                document.getElementById('multiplayerPanel').style.display = 'none';
+            });
+            document.getElementById('createRoomBtn').addEventListener('click', createRoom);
+            document.getElementById('joinRoomBtn').addEventListener('click', joinRoom);
+            // === 新增：复制ID按钮事件 ===
+            document.getElementById('copyPeerIdBtn').addEventListener('click', copyPeerId);
+            // === 新增：小地图按钮事件 ===
+            document.getElementById('miniMapBtn').addEventListener('click', toggleMiniMap);
+            document.getElementById('closeMiniMapBtn').addEventListener('click', () => {
+                document.getElementById('miniMapContainer').style.display = 'none';
+                miniMapVisible = false;
+            });
+            // 初始化 PeerJS
+            initPeerJS();
+            // 初始化小地图
+            initMiniMap();
+            animate();
+        }
+
+        // === 新增：创建天空盒函数 (使用 EXR/HDR) ===
+        function createSkyBox(quality) {
+            // 如果已有天空盒，先移除
+            if (skyBoxMesh) {
+                scene.remove(skyBoxMesh);
+                // 释放旧纹理内存 (如果需要)
+                if (currentSkyTexture && currentSkyTexture.dispose) {
+                    currentSkyTexture.dispose();
+                }
+                // 释放 PMREMGenerator 生成的纹理 (如果需要)
+                if (pmremGenerator) {
+                    pmremGenerator.dispose();
+                }
+            }
+
+            // 根据画质选择天空贴图 (使用 .exr)
+            let texturePath = '';
+            if (quality === 'low') {
+                texturePath = 'materials/Sky/Sky_low.exr';
+            } else if (quality === 'medium') {
+                texturePath = 'materials/Sky/Sky_medium.exr';
+            } else if (quality === 'high') {
+                texturePath = 'materials/Sky/Sky_high.exr';
+            } else if (quality === 'ultra') {
+                texturePath = 'materials/Sky/Sky_ultra.exr';
+            }
+
+            console.log("尝试加载天空EXR纹理:", texturePath);
+
+            // 使用 THREE.EXRLoader 加载 EXR 文件
+            // 注意：EXRLoader 需要单独引入，例如通过 <script> 标签或构建工具
+            if (THREE.EXRLoader) {
+                const exrLoader = new THREE.EXRLoader();
+                exrLoader.load(texturePath, function (exrTexture) {
+                    console.log("EXR纹理加载成功");
+
+                    // === 关键修改：使用 PMREMGenerator 处理 EXR 纹理 ===
+                    // 这一步是将 HDR/EXR 贴图转换为适合用作环境贴图的格式
+                    if (pmremGenerator) {
+                        const exrRenderTarget = pmremGenerator.fromEquirectangular(exrTexture);
+                        const exrCubeTexture = exrRenderTarget.texture;
+                        // 设置场景背景为处理后的纹理
+                        scene.background = exrCubeTexture;
+                        // 更新当前纹理引用
+                        currentSkyTexture = exrCubeTexture;
+                        // 重要：释放 PMREM 生成的RenderTarget资源
+                        pmremGenerator.dispose();
+                    } else {
+                        console.error("❌ PMREMGenerator 未定义或未初始化，无法处理EXR纹理。");
+                        // 如果PMREMGenerator不可用，设置一个默认背景
+                        scene.background = new THREE.Color(0x87CEEB);
+                    }
+
+                }, undefined, function (err) {
+                    console.error('❌ 无法加载天空EXR纹理:', err);
+                    // 如果加载失败，设置一个默认的背景色
+                    scene.background = new THREE.Color(0x87CEEB);
+                });
+            } else {
+                console.error("❌ THREE.EXRLoader 未定义，请确保已引入 THREE.EXRLoader 库。");
+                // 如果加载器不存在，也设置默认背景
+                scene.background = new THREE.Color(0x87CEEB);
+            }
+        }
+
+        // === 新增：初始化小地图 ===
+        function initMiniMap() {
+            miniMapCanvas = document.getElementById('miniMapCanvas');
+            if (!miniMapCanvas) {
+                console.error("❌ 小地图Canvas元素未找到！");
+                return;
+            }
+            miniMapCtx = miniMapCanvas.getContext('2d');
+            if (!miniMapCtx) {
+                console.error("❌ 无法获取小地图Canvas 2D上下文！");
+                return;
+            }
+            // 设置画布大小
+            const size = 600; // 与 CSS 容器大小一致
+            miniMapCanvas.width = size;
+            miniMapCanvas.height = size;
+        }
+        // === 新增：切换小地图显示/隐藏 ===
+        function toggleMiniMap() {
+            const container = document.getElementById('miniMapContainer');
+            if (container.style.display === 'none' || container.style.display === '') {
+                container.style.display = 'block';
+                miniMapVisible = true;
+            } else {
+                container.style.display = 'none';
+                miniMapVisible = false;
+            }
+        }
+
+        // === WebRTC 初始化 (优化后的版本) ===
+        function initPeerJS() {
+            const statusElement = document.getElementById('connectionStatus');
+            statusElement.style.display = 'block';
+            statusElement.textContent = "正在连接到专属服务器...";
+            statusElement.classList.remove('connected', 'disconnected');
+            // playerId 可以由 PeerJS 自动生成，无需手动设置
+            console.log("正在初始化 PeerJS...");
+            // === 修改：连接到公共 PeerJS 服务器 ===
+            // 通过不指定 host, port, path, secure，PeerJS 会默认使用官方公共服务器 '0.peerjs.com'
+            try {
+                // === 修改：生成6位数字ID ===
+                function generateNumericId() {
+                    return Math.floor(Math.random() * 900000) + 100000; // 100000 到 999999
+                }
+                // === 修改结束 ===
+
+                peer = new Peer({
+                    // === 修改：使用生成的6位数字ID ===
+                    id: generateNumericId().toString(), // 确保ID是字符串
+                    // === 优化：调整 ICE 服务器配置以提高连接成功率 ===
+                    // 策略：优先尝试 TURN 中继（更可靠），然后是 STUN（P2P直连）
+                    config: {
+                        iceServers: [
+                            // --- 优先尝试 TURN 服务器 (中继) ---
+                            // --- Open Relay Project 的 TURN 服务器 ---
+                            {
+                                urls: 'turn:openrelay.metered.ca:80',
+                                username: 'openrelayproject',
+                                credential: 'openrelayproject'
+                            },
+                            {
+                                urls: 'turn:openrelay.metered.ca:443',
+                                username: 'openrelayproject',
+                                credential: 'openrelayproject'
+                            },
+                            {
+                                urls: 'turns:openrelay.metered.ca:443?transport=tcp', // 注意 transport 参数
+                                username: 'openrelayproject',
+                                credential: 'openrelayproject'
+                            },
+                            // --- 如果 TURN 不行，再尝试 STUN (直连) ---
+                            // --- Google STUN 服务器 ---
+                            { urls: 'stun:stun.l.google.com:19302' },
+                            { urls: 'stun:stun1.l.google.com:19302' },
+                            // --- 其他公共 STUN 服务器 ---
+                            { urls: 'stun:stun.voiparound.com' },
+                            { urls: 'stun:stun.voipbuster.com' }
+                        ]
+                    },
+                    // 启用详细调试日志
+                    debug: 3
+                });
+            } catch (initError) {
+                console.error("❌ 创建 Peer 对象时发生错误:", initError);
+                statusElement.textContent = "PeerJS 初始化失败: " + initError.message;
+                statusElement.classList.add('disconnected');
+                // PeerJS 初始化失败，更新加载动画状态
+                peerJSFailed = true;
+                updateOptimizedLoadingAnimation(); // 触发检查
+                return;
+            }
+            peer.on('open', (id) => {
+                console.log('✅ 我的 Peer ID 是: ' + id);
+                playerId = id; // 从 PeerJS 获取实际分配的 ID
+                document.getElementById('myPeerId').textContent = playerId;
+                statusElement.textContent = "✅ 专属服务器已就绪";
+                statusElement.classList.add('connected');
+                statusElement.classList.remove('disconnected');
+                peerJSReady = true;
+                updateOptimizedLoadingAnimation(); // 触发检查
+            });
+            // 监听来自其他玩家的连接请求 (作为主机)
+            peer.on('connection', (connection) => {
+                console.log("📥 有玩家连接到我 (作为主机):", connection.peer);
+                handleNewConnection(connection);
+            });
+            // 更详细的错误处理
+            peer.on('error', (err) => {
+                console.error("❌ PeerJS 错误:", err);
+                let errorMessage = "PeerJS 错误";
+                // === 修改：添加更具体的错误处理 ===
+                if (err.type === 'unavailable-id') {
+                    errorMessage = "PeerJS 错误: ID '" + (peerOptions.id || 'N/A') + "' 已被使用，请尝试其他ID。";
+                } else if (err.type === 'invalid-id') {
+                     errorMessage = "PeerJS 错误: ID '" + (peerOptions.id || 'N/A') + "' 格式无效。请使用字母、数字、- 或 _。";
+                } else if (err.type === 'network') {
+                    errorMessage = "PeerJS 错误: 网络连接问题。";
+                } else if (err.type === 'server-error') {
+                     errorMessage = "PeerJS 错误: 服务器内部错误。";
+                } else {
+                    errorMessage = "PeerJS 错误: " + (err.message || err.toString());
+                }
+                // === 修改结束 ===
+                statusElement.textContent = errorMessage;
+                statusElement.classList.add('disconnected');
+                statusElement.classList.remove('connected');
+                peerJSFailed = true; // 标记为失败
+                updateOptimizedLoadingAnimation(); // 触发检查
+            });
+            // 监听断开连接事件
+            peer.on('disconnected', () => {
+                console.warn("⚠️ 与 PeerJS 服务器的连接已断开 (创建房间时)");
+                // 只有在不是因为 destroy() 调用导致的断开才更新状态
+                if (peer && !peer.destroyed) {
+                     statusElement.textContent = "⚠️ 与服务器断开连接";
+                     statusElement.classList.add('disconnected');
+                     statusElement.classList.remove('connected');
+                     peerJSFailed = true; // 标记为失败
+                }
+                updateOptimizedLoadingAnimation(); // 触发检查
+            });
+             // 监听连接关闭事件 (最终状态)
+            peer.on('close', () => {
+                console.warn("⏹️ Peer 连接已完全关闭 (创建房间时)");
+                // 只有在不是因为 destroy() 调用导致的关闭才更新状态
+                if (peer && peer.destroyed) {
+                    // 这是正常的 destroy() 流程，不更新 UI 状态
+                    console.log("Peer 连接因 destroy() 而关闭，不更新 UI 状态。");
+                    return;
+                }
+                statusElement.textContent = "⏹️ Peer 连接已关闭";
+                statusElement.classList.add('disconnected');
+                statusElement.classList.remove('connected');
+                peerJSFailed = true; // 标记为失败
+                updateOptimizedLoadingAnimation(); // 触发检查
+            });
+        }
+
+        // 处理新建立的连接 (作为主机或客户端)
+        function handleNewConnection(connection) {
+            const peerId = connection.peer;
+            // 如果已存在到该 peer 的连接，先关闭旧的
+            if (connections[peerId]) {
+                 console.log(`关闭到 ${peerId} 的旧连接`);
+                 connections[peerId].close();
+            }
+            connections[peerId] = connection;
+            console.log(`已连接到: ${peerId}`);
+            connection.on('open', () => {
+                console.log(`与 ${peerId} 的数据连接已打开`);
+                // 如果我是主机，发送房间信息
+                if (!isConnectingToHost) {
+                     document.getElementById('roomIdValue').textContent = `主机 (${playerId})`;
+                     document.getElementById('roomIdDisplay').style.display = 'block';
+                     document.getElementById('ghostCarsInfo').style.display = 'block';
+                     document.getElementById('multiplayerPanel').style.display = 'none';
+                }
+                updatePlayerList();
+                createGhostCar(peerId);
+            });
+            connection.on('data', (data) => {
+                try {
+                    const message = JSON.parse(data);
+                    if (message.type === 'playerUpdate') {
+                        updateGhostCar(peerId, message.state);
+                    } else if (message.type === 'chat') {
+                        receiveMessage(peerId, message.text);
+                    }
+                } catch (e) {
+                    console.error("处理P2P消息错误:", e, "原始数据:", data);
+                }
+            });
+            connection.on('close', () => {
+                console.log(`与 ${peerId} 的连接已关闭`);
+                handlePeerDisconnected(peerId);
+            });
+            connection.on('error', (err) => {
+                console.error(`与 ${peerId} 的连接错误:`, err);
+                handlePeerDisconnected(peerId);
+            });
+        }
+
+        // === WebRTC 多人游戏函数 ===
+        let isConnectingToHost = false; // 标记是否是客户端主动连接
+
+        // --- 修改后的 createRoom 函数 ---
+        function createRoom() {
+            // 如果已有一个打开的 peer 连接，先关闭它
+            if (peer && peer.open) {
+                console.log("关闭现有 Peer 连接以创建新房间");
+                peer.destroy();
+                // 重置状态
+                peerJSReady = false;
+                peerJSFailed = false; // 确保失败状态也被重置
+                document.getElementById('connectionStatus').textContent = "正在关闭旧连接...";
+                document.getElementById('connectionStatus').classList.remove('connected');
+                document.getElementById('connectionStatus').classList.add('disconnected');
+            }
+            const statusElement = document.getElementById('connectionStatus');
+            statusElement.style.display = 'block';
+            statusElement.textContent = "正在创建房间...";
+            statusElement.classList.remove('connected', 'disconnected');
+            const customRoomId = document.getElementById('customRoomIdInput').value.trim();
+            // === 修改：确保 PeerJS 配置使用公共服务器 ===
+            let peerOptions = {
+                // === 优化：调整 ICE 服务器配置以提高连接成功率 ===
+                config: {
+                    iceServers: [
+                        { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+                        { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+                        { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+                        { urls: 'stun:stun.l.google.com:19302' },
+                        { urls: 'stun:stun1.l.google.com:19302' },
+                        { urls: 'stun:stun.voiparound.com' },
+                        { urls: 'stun:stun.voipbuster.com' }
+                    ]
+                },
+                debug: 3
+            };
+            // === 修改结束 ===
+
+            if (customRoomId) {
+                // 如果用户输入了自定义ID，则使用它
+                // 检查自定义ID是否为6位数字
+                if (!/^\d{6}$/.test(customRoomId)) {
+                    alert("自定义房间ID必须是6位数字！");
+                    return;
+                }
+                peerOptions.id = customRoomId;
+                console.log("尝试使用自定义ID创建房间:", customRoomId);
+            } else {
+                // 如果留空，则让 PeerJS 生成一个随机ID (现在是6位数字)
+                console.log("使用 PeerJS 默认方式生成随机6位数字ID");
+            }
+
+            try {
+                peer = new Peer(peerOptions);
+            } catch (initError) {
+                console.error("❌ 创建带自定义ID的 Peer 对象时发生错误:", initError);
+                statusElement.textContent = "PeerJS 创建房间失败: " + initError.message;
+                statusElement.classList.add('disconnected');
+                return;
+            }
+            peer.on('open', (id) => {
+                console.log('✅ 房间创建成功，我的 Peer ID 是: ' + id);
+                playerId = id;
+                document.getElementById('myPeerId').textContent = playerId;
+                statusElement.textContent = "✅ 房间已创建";
+                statusElement.classList.add('connected');
+                statusElement.classList.remove('disconnected');
+                peerJSReady = true;
+                peerJSFailed = false; // 重置失败标志
+                // 显示房间信息
+                document.getElementById('roomIdValue').textContent = id;
+                document.getElementById('roomIdDisplay').style.display = 'block';
+                document.getElementById('ghostCarsInfo').style.display = 'block';
+                document.getElementById('multiplayerPanel').style.display = 'none';
+                updatePlayerList();
+            });
+            peer.on('connection', (connection) => {
+                console.log("📥 有玩家连接到我的房间:", connection.peer);
+                handleNewConnection(connection);
+            });
+            peer.on('error', (err) => {
+                console.error("❌ 创建房间时 PeerJS 错误:", err);
+                let errorMessage = "创建房间失败";
+                // === 修改：添加更具体的错误处理 ===
+                if (err.type === 'unavailable-id') {
+                    errorMessage = "创建房间失败: ID '" + (peerOptions.id || 'N/A') + "' 已被使用，请尝试其他ID。";
+                } else if (err.type === 'invalid-id') {
+                     errorMessage = "创建房间失败: ID '" + (peerOptions.id || 'N/A') + "' 格式无效。请使用字母、数字、- 或 _。";
+                } else if (err.type === 'network') {
+                    errorMessage = "创建房间失败: 网络连接问题。";
+                } else if (err.type === 'server-error') {
+                     errorMessage = "创建房间失败: 服务器内部错误。";
+                } else {
+                    errorMessage = "创建房间失败: " + (err.message || err.toString());
+                }
+                // === 修改结束 ===
+                statusElement.textContent = errorMessage;
+                statusElement.classList.add('disconnected');
+                statusElement.classList.remove('connected');
+                peerJSFailed = true; // 标记为失败
+            });
+            peer.on('disconnected', () => {
+                console.warn("⚠️ 与 PeerJS 服务器的连接已断开 (创建房间时)");
+                // 只有在不是因为 destroy() 调用导致的断开才更新状态
+                if (peer && !peer.destroyed) {
+                     statusElement.textContent = "⚠️ 与服务器断开连接";
+                     statusElement.classList.add('disconnected');
+                     statusElement.classList.remove('connected');
+                     peerJSFailed = true; // 标记为失败
+                }
+            });
+            peer.on('close', () => {
+                console.warn("⏹️ Peer 连接已完全关闭 (创建房间时)");
+                // 只有在不是因为 destroy() 调用导致的关闭才更新状态
+                if (peer && peer.destroyed) {
+                    // 这是正常的 destroy() 流程，不更新 UI 状态
+                    console.log("Peer 连接因 destroy() 而关闭，不更新 UI 状态。");
+                    return;
+                }
+                statusElement.textContent = "⏹️ Peer 连接已关闭";
+                statusElement.classList.add('disconnected');
+                statusElement.classList.remove('connected');
+                peerJSFailed = true; // 标记为失败
+            });
+        }
+        // --- 修改结束 ---
+
+        function joinRoom() {
+            if (!peer || !peer.open) {
+                alert("PeerJS 未就绪，请稍后重试。");
+                return;
+            }
+            const hostId = document.getElementById('joinRoomInput').value.trim();
+            // 检查输入ID是否为6位数字
+            if (!/^\d{6}$/.test(hostId)) {
+                alert("请输入有效的6位数字房间ID。");
+                return;
+            }
+            if (!hostId || hostId === playerId) {
+                alert("请输入有效的对方ID。");
+                return;
+            }
+            console.log("尝试连接到主机:", hostId);
+            document.getElementById('connectionStatus').textContent = "正在连接到 " + hostId + "...";
+            isConnectingToHost = true; // 标记为客户端
+            const conn = peer.connect(hostId);
+            handleNewConnection(conn);
+        }
+
+        // === 新增：复制ID函数 ===
+        function copyPeerId() {
+            if (playerId) {
+                navigator.clipboard.writeText(playerId).then(() => {
+                    alert('ID 已复制到剪贴板: ' + playerId);
+                }).catch(err => {
+                    console.error('复制失败: ', err);
+                    // 降级处理：使用execCommand
+                    const textArea = document.createElement("textarea");
+                    textArea.value = playerId;
+                    document.body.appendChild(textArea);
+                    textArea.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(textArea);
+                    alert('ID 已复制到剪贴板 (使用降级方法): ' + playerId);
+                });
+            } else {
+                alert('ID 尚未生成。');
+            }
+        }
+
+        function handlePeerDisconnected(peerId) {
+            // 从活动连接中移除
+            if (connections[peerId]) {
+                delete connections[peerId];
+            }
+            // 移除幽灵车
+            if (ghostCars[peerId]) {
+                removeGhostCar(peerId);
+            }
+            updatePlayerList();
+            document.getElementById('connectionStatus').textContent = `${peerId} 已断开连接`;
+            document.getElementById('connectionStatus').classList.add('disconnected');
+            document.getElementById('connectionStatus').classList.remove('connected');
+            console.log(`玩家 ${peerId} 已断开连接`);
+            // 如果是客户端断开，且没有其他连接了，则隐藏房间信息
+            if (isConnectingToHost && Object.keys(connections).length === 0) {
+                 document.getElementById('roomIdDisplay').style.display = 'none';
+                 document.getElementById('ghostCarsInfo').style.display = 'none';
+                 isConnectingToHost = false; // 重置状态
+            }
+        }
+
+        // 发送数据给所有连接的玩家
+        function sendPlayerUpdate() {
+             // 收集自己的状态
+            const myState = {
+                x: car.position.x,
+                y: car.position.y,
+                z: car.position.z,
+                rotationY: car.rotation.y,
+                velocity: { x: 0, z: 0 } // 简化，实际应计算速度向量
+            };
+            const message = JSON.stringify({ type: 'playerUpdate', state: myState });
+            // 广播给所有连接
+            for (const peerId in connections) {
+                const conn = connections[peerId];
+                if (conn && conn.open) {
+                    conn.send(message);
+                }
+            }
+        }
+
+        // 更新玩家列表 (UI)
+        function updatePlayerList() {
+            const listContent = document.getElementById('playerListContent');
+            listContent.innerHTML = '';
+            // 添加自己
+            const myItem = document.createElement('div');
+            myItem.className = 'player-item';
+            myItem.textContent = `${playerId} (你)`;
+            listContent.appendChild(myItem);
+            // 添加所有连接的远程玩家
+            for (const peerId in connections) {
+                if (connections[peerId].open) {
+                    const playerItem = document.createElement('div');
+                    playerItem.className = 'player-item';
+                    playerItem.textContent = peerId;
+                    listContent.appendChild(playerItem);
+                }
+            }
+            updateGhostCarCount();
+        }
+
+        // === 幽灵车相关函数 ===
+        function createGhostCar(peerId) {
+            if (ghostCars[peerId]) return;
+            const ghostCarGroup = new THREE.Group();
+            const ghostMaterial = new THREE.MeshPhongMaterial({
+                color: 0xff0000,
+                transparent: true,
+                opacity: 0.5,
+                shininess: 50
+            });
+            // === 修改：放大幽灵车几何尺寸 ===
+            const bodyGeometry = new THREE.BoxGeometry(3.5, 1.4, 7); // 原尺寸: 2, 0.8, 4
+            const body = new THREE.Mesh(bodyGeometry, ghostMaterial);
+            body.position.y = 1.75; // 原尺寸: 1
+            // === 修改：启用阴影 ===
+            body.castShadow = true;
+            body.receiveShadow = true;
+            ghostCarGroup.add(body);
+
+            const roofGeometry = new THREE.BoxGeometry(2.8, 1.05, 4.375); // 原尺寸: 1.6, 0.6, 2.5
+            const roof = new THREE.Mesh(roofGeometry, ghostMaterial);
+            roof.position.set(0, 2.975, 0); // 原尺寸: 0, 1.7, 0
+            roof.castShadow = true;
+            roof.receiveShadow = true;
+            ghostCarGroup.add(roof);
+
+            const wheelGeometry = new THREE.CylinderGeometry(0.875, 0.875, 0.525, 16); // 原尺寸: 0.5, 0.5, 0.3
+            wheelGeometry.rotateZ(Math.PI / 2);
+            for (let i = 0; i < 4; i++) {
+                const wheel = new THREE.Mesh(wheelGeometry, ghostMaterial);
+                const xPos = (i % 2 === 0) ? 2.1 : -2.1; // 原尺寸: 1.2
+                const zPos = (i < 2) ? 2.625 : -2.625; // 原尺寸: 1.5
+                wheel.position.set(xPos, 0.875, zPos); // 原尺寸: 0.5
+                wheel.castShadow = true;
+                ghostCarGroup.add(wheel);
+            }
+            // === 修改结束 ===
+
+            ghostCarGroup.position.set(0, 0, -10);
+            ghostCarGroup.rotation.y = Math.PI;
+            scene.add(ghostCarGroup);
+            ghostCars[peerId] = {
+                carObject: ghostCarGroup,
+                lastUpdate: Date.now(),
+                state: { x: 0, y: 0, z: 0, rotationY: 0 } // 初始化状态
+            };
+            updateGhostCarCount();
+        }
+
+        function updateGhostCar(peerId, state) {
+            const ghostCarData = ghostCars[peerId];
+            if (ghostCarData) {
+                const ghostCar = ghostCarData.carObject;
+                // 使用 lerp 使移动更平滑
+                ghostCar.position.lerp(new THREE.Vector3(state.x, state.y, state.z), 0.3);
+                ghostCar.rotation.y = state.rotationY;
+                ghostCarData.lastUpdate = Date.now();
+                // 保存状态用于碰撞检测
+                ghostCarData.state = state;
+            }
+        }
+
+        function removeGhostCar(peerId) {
+            const ghostCarData = ghostCars[peerId];
+            if (ghostCarData) {
+                scene.remove(ghostCarData.carObject);
+                delete ghostCars[peerId];
+                updateGhostCarCount();
+            }
+        }
+
+        function updateGhostCarCount() {
+             const count = Object.keys(ghostCars).length;
+             document.getElementById('ghostCarCount').textContent = count;
+         }
+
+        // === 简化的车辆间碰撞检测 ===
+        function checkCarCollisions(delta) {
+            if (!car || isCarDestroyed) return; // 如果车辆已摧毁，不进行碰撞检测
+            const myBoundingBox = new THREE.Box3().setFromObject(car);
+            const collisionForce = 5; // 碰撞力度
+            for (const peerId in ghostCars) {
+                const ghostData = ghostCars[peerId];
+                const ghostCar = ghostData.carObject;
+                const ghostBoundingBox = new THREE.Box3().setFromObject(ghostCar);
+                if (myBoundingBox.intersectsBox(ghostBoundingBox)) {
+                    // 计算碰撞速度
+                    const mySpeed = Math.abs(speed);
+                    const ghostSpeed = Math.abs(ghostData.state.velocity.x) + Math.abs(ghostData.state.velocity.z); // 简化估算
+                    // 计算碰撞方向向量 (从幽灵车指向我的车)
+                    const direction = new THREE.Vector3().subVectors(car.position, ghostCar.position).normalize();
+                    // 根据速度判断碰撞结果
+                    if (mySpeed > 300 || ghostSpeed > 300) {
+                        // 高速碰撞，双方都爆炸弹飞
+                        explodeCar(car, direction, mySpeed);
+                        explodeCar(ghostCar, direction.clone().negate(), ghostSpeed); // 幽灵车反向弹开
+                    } else {
+                        // 低速碰撞，简单弹开
+                        car.position.add(direction.clone().multiplyScalar(collisionForce * delta));
+                        ghostCar.position.sub(direction.clone().multiplyScalar(collisionForce * delta));
+                        speed *= 0.8; // 碰撞后减速
+                    }
+                    // 简单的速度影响
+                    speed *= 0.8; // 碰撞后减速
+                }
+            }
+        }
+
+        // === 新增：爆炸函数 ===
+        function explodeCar(carObject, direction, impactSpeed) {
+            if (isCarDestroyed) return; // 防止重复爆炸
+            isCarDestroyed = true;
+            console.log("车辆爆炸！");
+            // 1. 停止车辆控制
+            speed = 0;
+            acceleration = 0;
+            // 2. 应用撞击力
+            const forceMagnitude = Math.min(impactSpeed * 0.1, 20); // 限制最大力
+            carObject.position.add(direction.clone().multiplyScalar(forceMagnitude));
+            // 3. 创建爆炸粒子 (简化，实际可能需要更复杂的粒子系统)
+            for (let i = 0; i < 20; i++) {
+                const particleGeometry = new THREE.SphereGeometry(0.1, 8, 8);
+                const particleMaterial = new THREE.MeshBasicMaterial({ color: 0xff4400 });
+                const particle = new THREE.Mesh(particleGeometry, particleMaterial);
+                particle.position.copy(carObject.position);
+                const randomDirection = new THREE.Vector3(
+                    (Math.random() - 0.5) * 2,
+                    Math.random(), // 向上更多
+                    (Math.random() - 0.5) * 2
+                ).normalize();
+                particle.userData = {
+                    velocity: randomDirection.multiplyScalar(Math.random() * 5 + 2),
+                    life: 1.0
+                };
+                scene.add(particle);
+                carExplosionParticles.push(particle);
+            }
+            // 4. 暂时禁用碰撞检测
+            collisionCooldown = 10; // 设置一个较长的冷却时间
+        }
+
+        // === 以下是原有游戏逻辑函数 (大部分保持不变) ===
+        function setupVirtualButton(btnId, keyList, onPressStart, onPressEnd) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            const pressStart = () => {
+                if (keyList) keyList.forEach(key => keys[key] = true);
+                if (onPressStart) onPressStart();
+            };
+            const pressEnd = () => {
+                if (keyList) keyList.forEach(key => keys[key] = false);
+                if (onPressEnd) onPressEnd();
+            };
+            btn.addEventListener('mousedown', pressStart);
+            btn.addEventListener('mouseup', pressEnd);
+            btn.addEventListener('mouseleave', pressEnd);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); pressStart(); });
+            btn.addEventListener('touchend', (e) => { e.preventDefault(); pressEnd(); });
+            btn.addEventListener('touchcancel', (e) => { e.preventDefault(); pressEnd(); });
+        }
+
+        function onTouchStart(event) {
+            if (event.touches.length === 1) {
+                isTouchDragging = true;
+                touchStartX = event.touches[0].clientX;
+                touchStartY = event.touches[0].clientY;
+                lastMouseX = touchStartX;
+                lastMouseY = touchStartY;
+                if (viewMode === 'free') {
+                     document.getElementById('viewControls').style.display = 'block';
+                }
+            }
+        }
+
+        function onTouchMove(event) {
+            if (isTouchDragging && event.touches.length === 1) {
+                event.preventDefault();
+                mouseX = event.touches[0].clientX;
+                mouseY = event.touches[0].clientY;
+                const deltaX = mouseX - lastMouseX;
+                const deltaY = mouseY - lastMouseY;
+                const sensitivity = parseFloat(document.getElementById('sensitivity').value);
+                cameraAngleX += deltaX * 0.005 * sensitivity;
+                cameraAngleY += deltaY * 0.005 * sensitivity;
+                cameraAngleY = Math.max(-Math.PI/2.5, Math.min(Math.PI/2.5, cameraAngleY));
+                lastMouseX = mouseX;
+                lastMouseY = mouseY;
+            }
+        }
+
+        function onTouchEnd(event) {
+            isTouchDragging = false;
+            document.getElementById('viewControls').style.display = 'none';
+        }
+
+        function toggleViewMode() {
+            if (viewMode === 'follow') {
+                viewMode = 'free';
+                document.getElementById('viewMode').textContent = '自由';
+            } else {
+                viewMode = 'follow';
+                document.getElementById('viewMode').textContent = '跟随';
+                resetCamera();
+            }
+        }
+
+        function resetCamera() {
+            cameraAngleX = 0;
+            cameraAngleY = 0;
+            cameraInitialized = false;
+            previousCarRotation = car ? car.rotation.y : 0; // 重置旋转参考
+        }
+
+        function skipAnnouncement() {
+            if (!announcementSkipped) {
+                console.log("跳过公告");
+                announcementSkipped = true;
+                enterOptimizedLoading();
+            }
+        }
+
+        // === 新的加载流程函数 ===
+        function enterOptimizedLoading() {
+            document.getElementById('announcementScreen').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('announcementScreen').style.display = 'none';
+                document.getElementById('optimizedLoadingScreen').style.display = 'flex';
+                // 开始模拟资源加载
+                simulateResourceLoading();
+            }, 1000);
+        }
+
+        function simulateResourceLoading() {
+             const loadingStages = [
+                "初始化场景...",
+                "加载道路系统...",
+                "创建车辆模型...",
+                "生成环境物体...",
+                "设置光照系统...",
+                "配置物理引擎...",
+                "优化渲染性能...",
+                "完成加载！"
+            ];
+            const progressBar = document.getElementById('loadingSubText'); // 复用这个元素显示状态
+            let stage = 0;
+            const loadInterval = setInterval(() => {
+                loadingProgress += Math.random() * 10;
+                if (loadingProgress >= 100) {
+                    loadingProgress = 100;
+                    clearInterval(loadInterval);
+                    progressBar.textContent = "游戏资源加载完成！";
+                    resourcesLoaded = true;
+                    updateOptimizedLoadingAnimation(); // 触发检查
+                } else {
+                    progressBar.textContent = loadingStages[Math.min(stage, loadingStages.length - 1)];
+                }
+                stage++;
+            }, 300);
+        }
+
+        // 更新加载动画状态 - 简化逻辑
+        function updateOptimizedLoadingAnimation() {
+            const circle = document.getElementById('loadingCircle');
+            const check = document.getElementById('loadingCheck');
+            const cross = document.getElementById('loadingCross');
+            const mainText = document.getElementById('loadingMainText');
+            const subText = document.getElementById('loadingSubText');
+
+            // 新的进入条件：资源加载完成，并且 PeerJS 尝试连接完成（成功或失败）
+            if (resourcesLoaded && (peerJSReady || peerJSFailed)) {
+                setTimeout(() => {
+                    circle.style.animation = 'none';
+                    circle.style.borderColor = 'rgba(255, 255, 255, 0.2)';
+                    if (peerJSReady) {
+                        circle.style.borderTopColor = '#4CAF50';
+                        circle.style.boxShadow = '0 0 20px rgba(76, 175, 80, 0.5)';
+                        check.style.opacity = '1';
+                        mainText.textContent = '连接至 PeerJS 专属服务器成功';
+                    } else {
+                        circle.style.borderTopColor = '#FFC107'; // 黄色，表示部分成功/警告
+                        circle.style.boxShadow = '0 0 20px rgba(255, 193, 7, 0.5)';
+                        cross.style.opacity = '1'; // 显示叉号
+                        mainText.textContent = 'PeerJS 连接失败，将以单机模式进入';
+                        subText.textContent = '多人游戏功能不可用';
+                    }
+                    // 无论 PeerJS 成功与否，资源加载完就进入游戏
+                    setTimeout(() => {
+                        document.getElementById('optimizedLoadingScreen').style.opacity = '0';
+                        setTimeout(() => {
+                            document.getElementById('optimizedLoadingScreen').style.display = 'none';
+                            gameStarted = true;
+                            cameraInitialized = false;
+                            resetCamera();
+                        }, 500);
+                    }, 1000);
+                }, 500);
+            } else if (peerJSReady) {
+                // 只有 PeerJS 成功，更新文本
+                mainText.textContent = '连接至 PeerJS 专属服务器成功';
+                subText.textContent = '正在加载游戏资源...';
+            } else if (peerJSFailed) {
+                 // PeerJS 失败，但资源还在加载
+                 mainText.textContent = 'PeerJS 连接失败';
+                 subText.textContent = '正在加载游戏资源... (多人游戏功能将不可用)';
+            }
+            // 如果只有资源加载完成，PeerJS 还在尝试，则不处理，等待 PeerJS 状态变化。
+            // 如果 PeerJS 状态变化，会再次调用此函数。
+        }
+
+        function generateRoadPoints() {
+            roadPoints = [];
+            const segments = 500;
+            const segmentLength = 18;
+            for (let i = 0; i <= segments; i++) {
+                const z = -i * segmentLength;
+                const x = Math.sin(i * 0.1) * 30;
+                roadPoints.push(new THREE.Vector3(x, 0, z));
+            }
+        }
+
+        function createRoad() {
+             const roadWidth = 20;
+            const roadGeometry = new THREE.BufferGeometry();
+            const vertices = [];
+            const colors = [];
+            const roadColor = new THREE.Color(0x333333);
+            const lineColor = new THREE.Color(0xffffff);
+
+            for (let i = 0; i < roadPoints.length - 1; i++) {
+                const pointA = roadPoints[i];
+                const pointB = roadPoints[i + 1];
+                const direction = new THREE.Vector3().subVectors(pointB, pointA).normalize();
+                const perpendicular = new THREE.Vector3(-direction.z, 0, direction.x).normalize();
+
+                const leftA = new THREE.Vector3().addVectors(pointA, perpendicular.clone().multiplyScalar(roadWidth/2));
+                const rightA = new THREE.Vector3().addVectors(pointA, perpendicular.clone().multiplyScalar(-roadWidth/2));
+                const leftB = new THREE.Vector3().addVectors(pointB, perpendicular.clone().multiplyScalar(roadWidth/2));
+                const rightB = new THREE.Vector3().addVectors(pointB, perpendicular.clone().multiplyScalar(-roadWidth/2));
+
+                vertices.push(
+                    leftA.x, leftA.y, leftA.z,
+                    rightA.x, rightA.y, rightA.z,
+                    leftB.x, leftB.y, leftB.z,
+                    rightA.x, rightA.y, rightA.z,
+                    rightB.x, rightB.y, rightB.z,
+                    leftB.x, leftB.y, leftB.z
+                );
+
+                for (let j = 0; j < 6; j++) {
+                    colors.push(roadColor.r, roadColor.g, roadColor.b);
+                }
+            }
+
+            roadGeometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            roadGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            roadGeometry.computeVertexNormals();
+
+            const roadMaterial = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.8,
+                metalness: 0.2
+            });
+
+            const road = new THREE.Mesh(roadGeometry, roadMaterial);
+            // === 修改：修复车道穿模，调整Y轴位置 ===
+            road.position.y = 0.01; // 从 0.02 改为 0.01，或更小
+            // === 修改结束 ===
+            road.receiveShadow = true;
+            road.castShadow = true;
+            scene.add(road);
+            roadObjects.push(road);
+
+            const lineMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            for (let i = 0; i < roadPoints.length - 5; i += 5) {
+                const pointA = roadPoints[i];
+                const pointB = roadPoints[i + 1];
+                const direction = new THREE.Vector3().subVectors(pointB, pointA).normalize();
+                const perpendicular = new THREE.Vector3(-direction.z, 0, direction.x).normalize();
+                const centerA = pointA.clone();
+                const centerB = new THREE.Vector3().addVectors(pointA, direction.clone().multiplyScalar(10));
+                const lineGeometry = new THREE.BoxGeometry(0.3, 0.1, 10);
+                const line = new THREE.Mesh(lineGeometry, lineMaterial);
+                line.position.set(
+                    (centerA.x + centerB.x) / 2,
+                    0.03,
+                    (centerA.z + centerB.z) / 2
+                );
+                line.rotation.y = Math.atan2(direction.x, direction.z);
+                line.castShadow = true;
+                scene.add(line);
+                roadObjects.push(line);
+            }
+        }
+
+        function createCar() {
+             // === 修改：放大主车几何尺寸 ===
+             const carGroup = new THREE.Group();
+            const bodyGeometry = new THREE.BoxGeometry(3.5, 1.4, 7); // 原尺寸: 2, 0.8, 4
+            const bodyMaterial = new THREE.MeshPhongMaterial({
+                color: 0x0066cc,
+                shininess: 100
+            });
+            const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+            body.position.y = 1.75; // 原尺寸: 1
+            // === 修改：启用阴影 ===
+            body.castShadow = true;
+            body.receiveShadow = true;
+            carGroup.add(body);
+
+            const roofGeometry = new THREE.BoxGeometry(2.8, 1.05, 4.375); // 原尺寸: 1.6, 0.6, 2.5
+            const roofMaterial = new THREE.MeshPhongMaterial({
+                color: 0x0066cc,
+                shininess: 100
+            });
+            const roof = new THREE.Mesh(roofGeometry, roofMaterial);
+            roof.position.set(0, 2.975, 0); // 原尺寸: 0, 1.7, 0
+            roof.castShadow = true;
+            roof.receiveShadow = true;
+            carGroup.add(roof);
+
+            const windowGeometry = new THREE.BoxGeometry(2.625, 0.875, 4.025); // 原尺寸: 1.5, 0.5, 2.3
+            const windowMaterial = new THREE.MeshPhongMaterial({
+                color: 0x87CEEB,
+                transparent: true,
+                opacity: 0.7
+            });
+            const window = new THREE.Mesh(windowGeometry, windowMaterial);
+            window.position.set(0, 2.975, 0); // 原尺寸: 0, 1.7, 0
+            carGroup.add(window);
+
+            const windshieldGeometry = new THREE.BoxGeometry(2.625, 0.175, 4.025); // 原尺寸: 1.5, 0.1, 2.3
+            const windshieldMaterial = new THREE.MeshPhongMaterial({
+                color: 0x87CEEB,
+                transparent: true,
+                opacity: 0.6
+            });
+            const windshield = new THREE.Mesh(windshieldGeometry, windshieldMaterial);
+            windshield.position.set(0, 3.4125, 0); // 原尺寸: 0, 1.95, 0
+            windshield.rotation.x = Math.PI/6;
+            carGroup.add(windshield);
+
+            const rearWindowGeometry = new THREE.BoxGeometry(2.625, 0.175, 4.025); // 原尺寸: 1.5, 0.1, 2.3
+            const rearWindowMaterial = new THREE.MeshPhongMaterial({
+                color: 0x87CEEB,
+                transparent: true,
+                opacity: 0.6
+            });
+            const rearWindow = new THREE.Mesh(rearWindowGeometry, rearWindowMaterial);
+            rearWindow.position.set(0, 3.4125, 0); // 原尺寸: 0, 1.95, 0
+            rearWindow.rotation.x = -Math.PI/6;
+            carGroup.add(rearWindow);
+
+            const doorGeometry = new THREE.BoxGeometry(0.175, 1.225, 3.15); // 原尺寸: 0.1, 0.7, 1.8
+            const doorMaterial = new THREE.MeshPhongMaterial({ color: 0x0055aa });
+            const leftDoor = new THREE.Mesh(doorGeometry, doorMaterial);
+            leftDoor.position.set(1.8375, 2.3625, 0); // 原尺寸: 1.05, 1.35, 0
+            carGroup.add(leftDoor);
+            const rightDoor = new THREE.Mesh(doorGeometry, doorMaterial);
+            rightDoor.position.set(-1.8375, 2.3625, 0); // 原尺寸: -1.05, 1.35, 0
+            carGroup.add(rightDoor);
+
+            const wheelGeometry = new THREE.CylinderGeometry(0.875, 0.875, 0.525, 16); // 原尺寸: 0.5, 0.5, 0.3
+            wheelGeometry.rotateZ(Math.PI / 2);
+            const wheelMaterial = new THREE.MeshPhongMaterial({
+                color: 0x222222,
+                shininess: 30
+            });
+            frontLeftWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            frontLeftWheel.position.set(2.1, 0.875, 2.625); // 原尺寸: 1.2, 0.5, 1.5
+            frontLeftWheel.castShadow = true;
+            carGroup.add(frontLeftWheel);
+            frontRightWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            frontRightWheel.position.set(-2.1, 0.875, 2.625); // 原尺寸: -1.2, 0.5, 1.5
+            frontRightWheel.castShadow = true;
+            carGroup.add(frontRightWheel);
+            rearLeftWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            rearLeftWheel.position.set(2.1, 0.875, -2.625); // 原尺寸: 1.2, 0.5, -1.5
+            rearLeftWheel.castShadow = true;
+            carGroup.add(rearLeftWheel);
+            rearRightWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            rearRightWheel.position.set(-2.1, 0.875, -2.625); // 原尺寸: -1.2, 0.5, -1.5
+            rearRightWheel.castShadow = true;
+            carGroup.add(rearRightWheel);
+
+            const engineGeometry = new THREE.CylinderGeometry(0.525, 0.875, 1.75, 16); // 原尺寸: 0.3, 0.5, 1
+            const engineMaterial = new THREE.MeshPhongMaterial({ color: 0x333333 });
+            const leftEngine = new THREE.Mesh(engineGeometry, engineMaterial);
+            leftEngine.position.set(1.225, 1.4, -3.85); // 原尺寸: 0.7, 0.8, -2.2
+            leftEngine.rotation.x = Math.PI/2;
+            leftEngine.castShadow = true;
+            carGroup.add(leftEngine);
+            const rightEngine = new THREE.Mesh(engineGeometry, engineMaterial);
+            rightEngine.position.set(-1.225, 1.4, -3.85); // 原尺寸: -0.7, 0.8, -2.2
+            rightEngine.rotation.x = Math.PI/2;
+            rightEngine.castShadow = true;
+            carGroup.add(rightEngine);
+            // === 修改结束 ===
+
+            carGroup.rotation.y = Math.PI;
+            carGroup.position.set(0, 0, 0);
+            scene.add(carGroup);
+            car = carGroup;
+            // === 修改：更新碰撞包围盒 (在位置变化后) ===
+            carBoundingBox = new THREE.Box3().setFromObject(car);
+            // === 修复视角抽搐：初始化 previousCarRotation ===
+            previousCarRotation = car.rotation.y;
+        }
+
+        function createEnvironment() {
+             const treeTypes = [
+                { trunkHeight: 3, trunkRadius: 0.4, leavesRadius: 3, leavesHeight: 6, color: 0x228B22 },
+                { trunkHeight: 4, trunkRadius: 0.5, leavesRadius: 4, leavesHeight: 8, color: 0x32CD32 },
+                { trunkHeight: 2.5, trunkRadius: 0.3, leavesRadius: 2.5, leavesHeight: 5, color: 0x006400 }
+            ];
+            for (let i = 0; i < 300; i++) {
+                const treeType = treeTypes[Math.floor(Math.random() * treeTypes.length)];
+                const treeGroup = new THREE.Group();
+                const trunkGeometry = new THREE.CylinderGeometry(
+                    treeType.trunkRadius,
+                    treeType.trunkRadius,
+                    treeType.trunkHeight
+                );
+                const trunkMaterial = new THREE.MeshPhongMaterial({ color: 0x8B4513 });
+                const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+                trunk.position.y = treeType.trunkHeight / 2;
+                // === 修改：启用阴影 ===
+                trunk.castShadow = true;
+                trunk.receiveShadow = true;
+                treeGroup.add(trunk);
+
+                const leavesGeometry = new THREE.ConeGeometry(
+                    treeType.leavesRadius,
+                    treeType.leavesHeight,
+                    8
+                );
+                const leavesMaterial = new THREE.MeshPhongMaterial({
+                    color: treeType.color,
+                    shininess: 30
+                });
+                const leaves = new THREE.Mesh(leavesGeometry, leavesMaterial);
+                leaves.position.y = treeType.trunkHeight + treeType.leavesHeight / 2;
+                leaves.castShadow = true;
+                leaves.receiveShadow = true;
+                treeGroup.add(leaves);
+
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 100 + Math.random() * 400;
+                const x = Math.cos(angle) * distance;
+                const z = Math.sin(angle) * distance - 2500;
+                treeGroup.position.set(x, 0, z);
+                scene.add(treeGroup);
+                trees.push(treeGroup);
+            }
+
+            const buildingTypes = [
+                {
+                    width: 8,
+                    height: 15,
+                    depth: 8,
+                    color: 0xAAAAAA,
+                    features: ['windows', 'door', 'roof']
+                },
+                {
+                    width: 12,
+                    height: 25,
+                    depth: 12,
+                    color: 0x888888,
+                    features: ['windows', 'door', 'roof', 'antenna']
+                },
+                {
+                    width: 6,
+                    height: 10,
+                    depth: 15,
+                    color: 0xCCCCCC,
+                    features: ['windows', 'door']
+                },
+                {
+                    width: 10,
+                    height: 20,
+                    depth: 8,
+                    color: 0x999999,
+                    features: ['windows', 'door', 'roof']
+                },
+                {
+                    width: 15,
+                    height: 30,
+                    depth: 15,
+                    color: 0x777777,
+                    features: ['windows', 'door', 'roof', 'antenna', 'balcony']
+                }
+            ];
+            for (let i = 0; i < 150; i++) {
+                const buildingType = buildingTypes[Math.floor(Math.random() * buildingTypes.length)];
+                const buildingGroup = new THREE.Group();
+                // === 修改：创建房屋材质并启用阴影 ===
+                const buildingQuality = useCustomQuality ? currentBuildingQuality : currentQuality;
+                let buildingMaterial = buildingMaterials[buildingQuality]; // 尝试从缓存获取
+                if (!buildingMaterial) {
+                    const texturePath = `materials/Bricks/Bricks_${buildingQuality}.jpg`;
+                    const texture = new THREE.TextureLoader().load(texturePath, function(tex) {
+                        tex.wrapS = THREE.RepeatWrapping;
+                        tex.wrapT = THREE.RepeatWrapping;
+                        tex.repeat.set(4, 4); // 根据需要调整重复次数
+                    });
+                    buildingMaterial = new THREE.MeshPhongMaterial({
+                        map: texture,
+                        shininess: 30
+                    });
+                    buildingMaterials[buildingQuality] = buildingMaterial; // 缓存材质
+                }
+
+                const buildingGeometry = new THREE.BoxGeometry(
+                    buildingType.width,
+                    buildingType.height,
+                    buildingType.depth
+                );
+                const building = new THREE.Mesh(buildingGeometry, buildingMaterial);
+                building.position.y = buildingType.height / 2;
+                building.castShadow = true;
+                building.receiveShadow = true;
+                buildingGroup.add(building);
+
+                if (buildingType.features.includes('windows')) {
+                    const windowRows = Math.floor(buildingType.height / 3);
+                    const windowCols = Math.floor(buildingType.width / 2);
+                    for (let row = 0; row < windowRows; row++) {
+                        for (let col = 0; col < windowCols; col++) {
+                            if (Math.random() > 0.2) {
+                                const windowGeometry = new THREE.BoxGeometry(0.8, 1.2, 0.1);
+                                const windowMaterial = new THREE.MeshBasicMaterial({
+                                    color: Math.random() > 0.5 ? 0xffff99 : 0x6666ff
+                                });
+                                const window = new THREE.Mesh(windowGeometry, windowMaterial);
+                                const windowX = (col - (windowCols-1)/2) * 2;
+                                const windowY = row * 3 + 1.5 - buildingType.height/2;
+                                const windowZ = buildingType.depth/2 + 0.01;
+                                window.position.set(windowX, windowY, windowZ);
+                                building.add(window);
+                            }
+                        }
+                    }
+                }
+                if (buildingType.features.includes('door')) {
+                    const doorGeometry = new THREE.BoxGeometry(1.2, 2.5, 0.1);
+                    const doorMaterial = new THREE.MeshPhongMaterial({ color: 0x8B4513 });
+                    const door = new THREE.Mesh(doorGeometry, doorMaterial);
+                    door.position.set(0, -buildingType.height/2 + 1.25, buildingType.depth/2 + 0.01);
+                    building.add(door);
+                }
+                if (buildingType.features.includes('roof')) {
+                    const roofGeometry = new THREE.ConeGeometry(buildingType.width/2, 2, 4);
+                    const roofMaterial = new THREE.MeshPhongMaterial({ color: 0xAA5555 });
+                    const roof = new THREE.Mesh(roofGeometry, roofMaterial);
+                    roof.position.set(0, buildingType.height/2 + 1, 0);
+                    roof.rotation.y = Math.PI/4;
+                    buildingGroup.add(roof);
+                }
+                if (buildingType.features.includes('antenna')) {
+                    const antennaGeometry = new THREE.CylinderGeometry(0.1, 0.1, 5, 8);
+                    const antennaMaterial = new THREE.MeshPhongMaterial({ color: 0x333333 });
+                    const antenna = new THREE.Mesh(antennaGeometry, antennaMaterial);
+                    antenna.position.set(buildingType.width/3, buildingType.height/2 + 2.5, buildingType.depth/3);
+                    buildingGroup.add(antenna);
+                }
+                if (buildingType.features.includes('balcony')) {
+                    const balconyGeometry = new THREE.BoxGeometry(buildingType.width + 1, 0.2, 2);
+                    const balconyMaterial = new THREE.MeshPhongMaterial({ color: 0x777777 });
+                    const balcony = new THREE.Mesh(balconyGeometry, balconyMaterial);
+                    balcony.position.set(0, buildingType.height/2 - 3, buildingType.depth/2 + 1);
+                    buildingGroup.add(balcony);
+                    for (let i = 0; i < 5; i++) {
+                        const railingGeometry = new THREE.BoxGeometry(0.1, 1, 0.1);
+                        const railingMaterial = new THREE.MeshPhongMaterial({ color: 0x555555 });
+                        const railing = new THREE.Mesh(railingGeometry, railingMaterial);
+                        railing.position.set(
+                            -buildingType.width/2 + i * (buildingType.width/4),
+                            buildingType.height/2 - 2.5,
+                            buildingType.depth/2 + 1
+                        );
+                        buildingGroup.add(railing);
+                    }
+                }
+
+                const side = Math.random() > 0.5 ? 1 : -1;
+                const x = side * (80 + Math.random() * 420);
+                const z = -2500 + Math.random() * 5000;
+                // === 修改：添加车道区域检测，避免在车道上生成建筑 ===
+                let isOnRoad = false;
+                for (let j = 0; j < roadPoints.length - 1; j++) {
+                    const pointA = roadPoints[j];
+                    const pointB = roadPoints[j + 1];
+                    const direction = new THREE.Vector3().subVectors(pointB, pointA).normalize();
+                    const perpendicular = new THREE.Vector3(-direction.z, 0, direction.x).normalize();
+                    const roadCenterX = (pointA.x + pointB.x) / 2;
+                    const roadCenterZ = (pointA.z + pointB.z) / 2;
+                    const roadLength = pointA.distanceTo(pointB);
+                    const distanceToRoadCenter = new THREE.Vector3().subVectors(new THREE.Vector3(x, 0, z), new THREE.Vector3(roadCenterX, 0, roadCenterZ)).length();
+                    // 简单判断：如果点到道路中心线的距离小于道路宽度的一半，则认为在道路上
+                    if (distanceToRoadCenter < 12) { // 12 是道路宽度 (20) 的一半再加一点余量
+                        isOnRoad = true;
+                        break;
+                    }
+                }
+                if (isOnRoad) {
+                    console.log("建筑生成在车道上，跳过");
+                    continue; // 跳过这个建筑
+                }
+                // === 修改结束 ===
+                buildingGroup.position.set(x, 0, z);
+                scene.add(buildingGroup);
+                buildings.push(buildingGroup);
+                const bbox = new THREE.Box3().setFromObject(buildingGroup);
+                buildingBoundingBoxes.push(bbox);
+            }
+        }
+
+        function createParticleSystems() {
+             const particleGeometry = new THREE.BufferGeometry();
+            const particleCount = 1000;
+            const posArray = new Float32Array(particleCount * 3);
+            for (let i = 0; i < particleCount * 3; i++) {
+                posArray[i] = (Math.random() - 0.5) * 2;
+            }
+            particleGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            const particleMaterial = new THREE.PointsMaterial({
+                color: 0xff5500,
+                size: 0.2,
+                transparent: true,
+                opacity: 0.8
+            });
+            particleSystem = new THREE.Points(particleGeometry, particleMaterial);
+            particleSystem.visible = false;
+            scene.add(particleSystem);
+
+            const driftParticleGeometry = new THREE.BufferGeometry();
+            const driftParticleCount = 500;
+            const driftPosArray = new Float32Array(driftParticleCount * 3);
+            for (let i = 0; i < driftParticleCount * 3; i++) {
+                driftPosArray[i] = (Math.random() - 0.5) * 1;
+            }
+            driftParticleGeometry.setAttribute('position', new THREE.BufferAttribute(driftPosArray, 3));
+            const driftParticleMaterial = new THREE.PointsMaterial({
+                color: 0xaaaaaa,
+                size: 0.1,
+                transparent: true,
+                opacity: 0.7
+            });
+            driftParticleSystem = new THREE.Points(driftParticleGeometry, driftParticleMaterial);
+            driftParticleSystem.visible = false;
+            scene.add(driftParticleSystem);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function onKeyDown(event) {
+             // 处理聊天输入框的特殊情况
+            if (chatInputActive) {
+                // 阻止游戏控制键在聊天时生效
+                if (event.key !== 'Escape' && event.key !== 'Enter') {
+                    event.stopPropagation();
+                }
+                if (event.key === 'Escape') {
+                    closeChatInput();
+                }
+                return;
+            }
+            // 处理 T 键打开聊天
+            if (event.key.toLowerCase() === 't') {
+                openChatInput();
+                event.preventDefault(); // 阻止默认行为，如输入 't'
+                return;
+            }
+            keys[event.key.toLowerCase()] = true;
+            if (event.key === 'c' || event.key === 'C') {
+                isHandbrake = true;
+            }
+            if (event.key === ' ') { // 空格键
+                isHandbrake = true;
+            }
+            if (event.key === 'Tab') { // Tab键重置
+                resetCarPosition();
+                event.preventDefault(); // 防止Tab在浏览器中切换焦点
+            }
+            if (event.key === 'Shift') {
+                isTurbo = true;
+            }
+            if (event.key === 'Escape') {
+                document.getElementById('settingsPanel').style.display = 'block';
+                document.getElementById('viewControls').style.display = 'none';
+                isMouseDragging = false;
+                isTouchDragging = false;
+                closeChatInput(); // ESC 也关闭聊天
+            }
+        }
+
+        function onKeyUp(event) {
+             if (chatInputActive) return; // 聊天时忽略游戏控制键
+            keys[event.key.toLowerCase()] = false;
+            if (event.key === 'c' || event.key === 'C' || event.key === ' ') { // 空格键松开
+                isHandbrake = false;
+            }
+            if (event.key === 'Shift') {
+                isTurbo = false;
+            }
+        }
+
+        function onMouseDown(event) {
+            if (event.button === 0) {
+                isMouseDragging = true;
+                lastMouseX = event.clientX;
+                lastMouseY = event.clientY;
+                if (viewMode === 'free') {
+                     document.getElementById('viewControls').style.display = 'block';
+                }
+            }
+        }
+
+        function onMouseUp(event) {
+            if (event.button === 0) {
+                isMouseDragging = false;
+                document.getElementById('viewControls').style.display = 'none';
+            }
+        }
+
+        function onMouseMove(event) {
+            if (isMouseDragging) {
+                mouseX = event.clientX;
+                mouseY = event.clientY;
+                const deltaX = mouseX - lastMouseX;
+                const deltaY = mouseY - lastMouseY;
+                const sensitivity = parseFloat(document.getElementById('sensitivity').value);
+                cameraAngleX += deltaX * 0.005 * sensitivity;
+                cameraAngleY += deltaY * 0.005 * sensitivity;
+                cameraAngleY = Math.max(-Math.PI/2.5, Math.min(Math.PI/2.5, cameraAngleY));
+                lastMouseX = mouseX;
+                lastMouseY = mouseY;
+            }
+        }
+
+        function updateCar(delta) {
+            if (isCarDestroyed) return; // 如果车辆已摧毁，不更新车辆状态
+
+            const turnSensitivity = parseFloat(document.getElementById('turnSensitivity').value);
+            const driftIntensity = parseFloat(document.getElementById('driftIntensity').value);
+            const collisionSensitivity = parseFloat(document.getElementById('collisionSensitivity').value);
+
+            if (keys['w'] || keys['arrowup']) {
+                acceleration = isTurbo ? 3 : 1.5;
+            } else if (keys['s'] || keys['arrowdown']) {
+                acceleration = -0.8;
+            } else {
+                acceleration = 0;
+            }
+
+            if (keys['a'] || keys['arrowleft']) {
+                steering = turnSensitivity;
+            } else if (keys['d'] || keys['arrowright']) {
+                steering = -turnSensitivity;
+            } else {
+                steering = 0;
+            }
+
+            speed += acceleration;
+            const currentMaxSpeed = isTurbo ? turboMaxSpeed : maxSpeed;
+            if (speed > currentMaxSpeed) speed = currentMaxSpeed;
+            if (speed < -currentMaxSpeed/3) speed = -currentMaxSpeed/3;
+
+            if (acceleration === 0) {
+                if (speed > 0) {
+                    speed -= 0.5;
+                    if (speed < 0) speed = 0;
+                } else if (speed < 0) {
+                    speed += 0.5;
+                    if (speed > 0) speed = 0;
+                }
+            }
+
+            if (isHandbrake && Math.abs(speed) > 5) {
+                if (speed > 0) {
+                    speed -= 1.5;
+                } else if (speed < 0) {
+                    speed += 1.5;
+                }
+                const driftFactor = driftIntensity * 0.015;
+                car.rotation.y += steering * driftFactor * (Math.abs(speed) / 100);
+                driftParticleSystem.visible = true;
+                driftParticleSystem.position.copy(car.position);
+                driftParticleSystem.position.y = 0.1;
+            } else {
+                driftParticleSystem.visible = false;
+            }
+
+            const speedFactor = Math.max(0.3, 1 - (Math.abs(speed) / 800));
+            const moveDistance = speed * delta;
+            car.position.x += Math.sin(car.rotation.y) * moveDistance;
+            car.position.z += Math.cos(car.rotation.y) * moveDistance;
+            car.rotation.y += steering * (Math.abs(speed) / 300) * speedFactor;
+
+            const wheelRotation = moveDistance * 0.5;
+            if (frontLeftWheel) frontLeftWheel.rotation.x += wheelRotation;
+            if (frontRightWheel) frontRightWheel.rotation.x += wheelRotation;
+            if (rearLeftWheel) rearLeftWheel.rotation.x += wheelRotation;
+            if (rearRightWheel) rearRightWheel.rotation.x += wheelRotation;
+
+            if (frontLeftWheel && frontRightWheel) {
+                const targetWheelRotation = steering * 0.5;
+                frontLeftWheel.rotation.z += (targetWheelRotation - frontLeftWheel.rotation.z) * 0.1;
+                frontRightWheel.rotation.z += (targetWheelRotation - frontRightWheel.rotation.z) * 0.1;
+            }
+
+            if (isTurbo && speed > 300) {
+                particleSystem.visible = true;
+                particleSystem.position.copy(car.position);
+                particleSystem.position.x -= Math.sin(car.rotation.y) * 2;
+                particleSystem.position.z -= Math.cos(car.rotation.y) * 2;
+                particleSystem.position.y = 0.5;
+                boostLevel = Math.min(100, boostLevel + delta * 20);
+            } else {
+                particleSystem.visible = false;
+                boostLevel = Math.max(0, boostLevel - delta * 10);
+            }
+
+            document.getElementById('boostStatus').textContent = isTurbo ? '开启' : '关闭';
+            document.getElementById('boostFill').style.width = boostLevel + '%';
+
+            // === 修改：更新碰撞包围盒 (在位置变化后) ===
+            carBoundingBox.setFromObject(car);
+
+            if (collisionCooldown <= 0) {
+                let collisionDetected = false;
+                for (let i = 0; i < buildings.length; i++) {
+                    const building = buildings[i];
+                    const buildingBBox = buildingBoundingBoxes[i];
+                    buildingBBox.setFromObject(building);
+                    if (carBoundingBox.intersectsBox(buildingBBox)) {
+                        const carCenter = new THREE.Vector3();
+                        carBoundingBox.getCenter(carCenter);
+                        const buildingCenter = new THREE.Vector3();
+                        buildingBBox.getCenter(buildingCenter);
+                        const dx = carCenter.x - buildingCenter.x;
+                        const dz = carCenter.z - buildingCenter.z;
+                        const angle = Math.atan2(dx, dz);
+                        const bounceForce = Math.abs(speed) * 0.05 * collisionSensitivity;
+                        car.position.x += Math.sin(angle) * bounceForce;
+                        car.position.z += Math.cos(angle) * bounceForce;
+                        // === 修改：高速撞击障碍物处理 ===
+                        if (Math.abs(speed) > 300) {
+                            const impactDirection = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)).normalize();
+                            explodeCar(car, impactDirection, Math.abs(speed));
+                        } else {
+                             speed *= -0.3;
+                        }
+                        collisionCooldown = 0.5;
+                        collisionDetected = true;
+                        break;
+                    }
+                }
+                if (!collisionDetected) {
+                    for (let tree of trees) {
+                        const dx = car.position.x - tree.position.x;
+                        const dz = car.position.z - tree.position.z;
+                        const distance = Math.sqrt(dx * dx + dz * dz);
+                        if (distance < 5) {
+                            const angle = Math.atan2(dx, dz);
+                            const bounceForce = Math.abs(speed) * 0.03 * collisionSensitivity;
+                            car.position.x += Math.sin(angle) * bounceForce;
+                            car.position.z += Math.cos(angle) * bounceForce;
+                            speed *= -0.2;
+                            collisionCooldown = 0.3;
+                            break;
+                        }
+                    }
+                }
+            } else {
+                collisionCooldown -= delta;
+            }
+            previousCarRotation = car.rotation.y;
+            document.getElementById('speedText').textContent = Math.abs(Math.round(speed)) + ' km/h';
+            // 检查与其他玩家车辆的碰撞
+            checkCarCollisions(delta);
+        }
+
+        // === 新增：重置车辆位置函数 ===
+        function resetCarPosition() {
+            if (car) {
+                car.position.set(0, 0, 0); // 重置到原点
+                car.rotation.y = 0; // 重置旋转
+                speed = 0; // 重置速度
+                acceleration = 0;
+                isCarDestroyed = false; // 重置摧毁状态
+                // 清除爆炸粒子
+                for (let particle of carExplosionParticles) {
+                    scene.remove(particle);
+                }
+                carExplosionParticles = [];
+                // 重置碰撞包围盒
+                carBoundingBox.setFromObject(car);
+            }
+        }
+
+        function updateCamera() {
+             if (!gameStarted) return;
+            if (!cameraInitialized) {
+                camera.position.set(0, 10, 20);
+                camera.lookAt(0, 2, 0);
+                cameraInitialized = true;
+                return;
+            }
+            const carX = car.position.x;
+            const carY = car.position.y;
+            const carZ = car.position.z;
+            if (viewMode === 'follow') {
+                const rotationDelta = car.rotation.y - previousCarRotation;
+                cameraAngleX += rotationDelta * 0.5;
+                const radius = cameraDistance;
+                const phi = Math.PI/2 - cameraAngleY;
+                const theta = cameraAngleX;
+                const cameraX = carX + radius * Math.sin(phi) * Math.sin(theta);
+                const cameraY = carY + radius * Math.cos(phi);
+                const cameraZ = carZ + radius * Math.sin(phi) * Math.cos(theta);
+                camera.position.lerp(new THREE.Vector3(cameraX, cameraY, cameraZ), 0.1);
+                camera.lookAt(carX, carY + 2, carZ);
+            } else {
+                const radius = cameraDistance;
+                const phi = Math.PI/2 - cameraAngleY;
+                const theta = cameraAngleX;
+                const cameraX = carX + radius * Math.sin(phi) * Math.sin(theta);
+                const cameraY = carY + radius * Math.cos(phi);
+                const cameraZ = carZ + radius * Math.sin(phi) * Math.cos(theta);
+                camera.position.set(cameraX, cameraY, cameraZ);
+                camera.lookAt(carX, carY + 2, carZ);
+            }
+        }
+
+        // === 修改：应用设置 (包含材质切换、自定义画质、视距、检测变化、帧率限制、天空) ===
+        function applySettings() {
+             const newQuality = document.getElementById('quality').value;
+             const newAntialiasing = document.getElementById('antialiasing').value;
+             const newShadows = document.getElementById('shadows').value;
+             const newViewDistanceValue = parseFloat(document.getElementById('viewDistance').value);
+             const newFrameLimitType = document.getElementById('frameLimit').value;
+             const newCustomFrameRate = parseInt(document.getElementById('customFrameRate').value);
+
+             // === 修改：获取自定义画质设置 ===
+             useCustomQuality = document.getElementById('customQualityToggle').checked;
+             let newSkyQuality = currentQuality; // 默认跟随全局画质
+             let newGroundQuality = currentQuality;
+             let newBuildingQuality = currentQuality;
+             if (useCustomQuality) {
+                 newSkyQuality = document.getElementById('customSkyQuality').value;
+                 newGroundQuality = document.getElementById('customGroundQuality').value;
+                 newBuildingQuality = document.getElementById('customBuildingQuality').value;
+             } else {
+                 // 如果未启用自定义，则所有画质都跟随全局设置
+                 newSkyQuality = newQuality;
+                 newGroundQuality = newQuality;
+                 newBuildingQuality = newQuality;
+             }
+             // === 修改结束 ===
+
+             // 检查是否有任何设置发生变化
+             const settingsChanged = (
+                 newQuality !== lastAppliedSettings.quality ||
+                 newAntialiasing !== lastAppliedSettings.antialiasing ||
+                 newShadows !== lastAppliedSettings.shadows ||
+                 newViewDistanceValue !== lastAppliedSettings.viewDistance ||
+                 newFrameLimitType !== lastAppliedSettings.frameLimit ||
+                 (newFrameLimitType === 'custom' && newCustomFrameRate !== lastAppliedSettings.customFrameRate) ||
+                 // === 修改：检查自定义画质变化 ===
+                 newSkyQuality !== lastAppliedSettings.customSkyQuality ||
+                 newGroundQuality !== lastAppliedSettings.customGroundQuality ||
+                 newBuildingQuality !== lastAppliedSettings.customBuildingQuality
+                 // === 修改结束 ===
+             );
+
+             if (!settingsChanged) {
+                 // 如果没有变化，直接关闭设置面板，不执行任何操作
+                 document.getElementById('settingsPanel').style.display = 'none';
+                 return;
+             }
+
+             // 有变化，显示加载页面
+             document.getElementById('optimizedLoadingScreen').style.display = 'flex';
+             document.getElementById('loadingMainText').textContent = '正在切换画质';
+             document.getElementById('loadingSubText').textContent = '加载中...';
+
+             // 更新全局画质状态
+             currentQuality = newQuality;
+             // === 修改：更新当前各部分画质状态 ===
+             currentSkyQuality = newSkyQuality;
+             currentGroundQuality = newGroundQuality;
+             currentBuildingQuality = newBuildingQuality;
+             // === 修改结束 ===
+
+             // 更新视距
+             currentViewDistance = newViewDistanceValue * 1000; // 转换为米
+             scene.fog.far = currentViewDistance; // 直接更新雾效远距离
+             document.getElementById('viewDistanceValue').textContent = newViewDistanceValue.toFixed(1); // 更新UI显示
+
+             // 更新帧率限制
+             frameLimitType = newFrameLimitType;
+             if (frameLimitType === 'custom') {
+                 targetFrameRate = newCustomFrameRate;
+                 frameTime = 1 / targetFrameRate;
+             } else if (frameLimitType === 'vsync') {
+                 // VSync 通常由浏览器/显示器控制，这里设置一个较高的目标帧率
+                 targetFrameRate = 1000; // 或者根据显示器刷新率动态调整
+                 frameTime = 1 / targetFrameRate;
+             } else { // unlimited
+                 targetFrameRate = Infinity;
+                 frameTime = 0; // 表示无限制
+             }
+
+             document.getElementById('qualityLevel').textContent =
+                currentQuality === 'low' ? '低' :
+                currentQuality === 'medium' ? '中' :
+                currentQuality === 'high' ? '高' : '超高';
+
+            // === 切换天空材质 (使用EXR/HDR) ===
+            // 确保 PMREMGenerator 存在
+            if (THREE.PMREMGenerator) {
+                if (!pmremGenerator) {
+                    pmremGenerator = new THREE.PMREMGenerator(renderer);
+                    pmremGenerator.compileEquirectangularShader(); // 预编译着色器
+                }
+                createSkyBox(currentSkyQuality);
+            } else {
+                console.warn("PMREMGenerator 不存在，无法处理HDR/EXR环境贴图。天空将使用默认背景色。");
+                scene.background = new THREE.Color(0x87CEEB);
+            }
+
+            // === 切换草地材质 ===
+            const newGroundTexturePath = `materials/ground/ground_diffuse_${currentGroundQuality}.jpg`;
+            const newGroundTexture = new THREE.TextureLoader().load(newGroundTexturePath, function(texture) {
+                texture.wrapS = THREE.RepeatWrapping;
+                texture.wrapT = THREE.RepeatWrapping;
+                texture.repeat.set(1000, 1000); // 与初始纹理设置保持一致
+                groundMaterial.map = texture;
+                groundMaterial.needsUpdate = true; // 通知材质更新
+            });
+
+            // === 切换房屋材质 (重新生成环境) ===
+            // 清除旧的建筑物
+            for (let building of buildings) {
+                scene.remove(building);
+            }
+            buildings = [];
+            buildingBoundingBoxes = [];
+            // 重建环境
+            createEnvironment();
+
+            // 其他设置...
+            const fov = document.getElementById('fov').value;
+            camera.fov = parseInt(fov);
+            camera.updateProjectionMatrix();
+
+            // === 切换阴影质量 ===
+            if (newShadows === 'off') {
+                renderer.shadowMap.enabled = false;
+            } else {
+                renderer.shadowMap.enabled = true;
+                if (newShadows === 'low') {
+                    renderer.shadowMap.type = THREE.BasicShadowMap;
+                } else if (newShadows === 'medium') {
+                    renderer.shadowMap.type = THREE.PCFShadowMap; // 默认值
+                } else if (newShadows === 'high') {
+                    renderer.shadowMap.type = THREE.PCFSoftShadowMap; // 更柔和
+                }
+            }
+
+            // === 切换抗锯齿 === (需要重新创建渲染器)
+            let newAntialiasingEnabled = newAntialiasing !== 'off';
+            if (newAntialiasingEnabled !== (renderer.getPixelRatio() > 1)) { // 这个判断不够精确，仅供参考
+                // 销毁旧渲染器
+                renderer.dispose();
+                // 创建新渲染器
+                renderer = new THREE.WebGLRenderer({ antialias: newAntialiasingEnabled, powerPreference: 'high-performance' });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.shadowMap.enabled = true;
+                if (newShadows !== 'off') {
+                    renderer.shadowMap.type = newShadows === 'high' ? THREE.PCFSoftShadowMap : (newShadows === 'medium' ? THREE.PCFShadowMap : THREE.BasicShadowMap);
+                }
+                // 重新附加到DOM
+                const canvasContainer = document.getElementById('canvasContainer');
+                // 移除旧canvas
+                while (canvasContainer.firstChild) {
+                    canvasContainer.removeChild(canvasContainer.firstChild);
+                }
+                canvasContainer.appendChild(renderer.domElement);
+            }
+
+
+            // 更新缓存的设置值
+            lastAppliedSettings = {
+                quality: newQuality,
+                antialiasing: newAntialiasing,
+                shadows: newShadows,
+                viewDistance: newViewDistanceValue,
+                frameLimit: newFrameLimitType,
+                customFrameRate: newFrameLimitType === 'custom' ? newCustomFrameRate : lastAppliedSettings.customFrameRate,
+                // === 修改：更新缓存的自定义画质值 ===
+                customSkyQuality: currentSkyQuality,
+                customGroundQuality: currentGroundQuality,
+                customBuildingQuality: currentBuildingQuality
+                // === 修改结束 ===
+            };
+
+            // 模拟切换材质的耗时操作
+            setTimeout(() => {
+                // 切换完成，隐藏加载页面
+                document.getElementById('optimizedLoadingScreen').style.display = 'none';
+                document.getElementById('settingsPanel').style.display = 'none';
+                // 不再弹出alert
+            }, 800); // 模拟加载时间
+        }
+
+
+        function startGame() {
+             document.getElementById('settingsPanel').style.display = 'none';
+            document.getElementById('viewControls').style.display = 'none';
+            gameStarted = true;
+            cameraInitialized = false;
+            resetCamera();
+        }
+
+        // === 新增：聊天函数 ===
+        // 打开聊天输入框
+        function openChatInput() {
+            if (chatInputActive) return;
+            chatInputActive = true;
+            const overlay = document.getElementById('chatInputOverlay');
+            const input = document.getElementById('chatInput');
+            overlay.style.display = 'block';
+            input.value = '';
+            input.focus();
+        }
+
+        // 关闭聊天输入框
+        function closeChatInput() {
+            if (!chatInputActive) return;
+            chatInputActive = false;
+            document.getElementById('chatInputOverlay').style.display = 'none';
+        }
+
+        // 发送文本消息
+        function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            if (!text) {
+                 closeChatInput();
+                 return;
+            }
+            const message = { type: 'chat', text: text };
+            // 广播给所有连接
+            let sent = false;
+            for (const peerId in connections) {
+                const conn = connections[peerId];
+                if (conn && conn.open) {
+                    conn.send(JSON.stringify(message));
+                    sent = true;
+                }
+            }
+            // 如果是主机，也要在本地显示
+            if (!isConnectingToHost || sent) {
+                showChatMessage(playerId, text);
+            }
+            input.value = '';
+            closeChatInput();
+        }
+
+        // 接收文本消息
+        function receiveMessage(senderId, text) {
+            showChatMessage(senderId, text);
+        }
+
+        // 显示聊天消息
+        function showChatMessage(senderId, text) {
+            const chatContainer = document.getElementById('chatMessages');
+            const messageElement = document.createElement('div');
+            messageElement.className = 'chat-message';
+            messageElement.innerHTML = `<span class="sender">${senderId}:</span> ${text}`;
+            chatContainer.appendChild(messageElement);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            // 10秒后淡出并移除
+            setTimeout(() => {
+                messageElement.classList.add('fade-out');
+                setTimeout(() => {
+                    if (messageElement.parentNode) {
+                        chatContainer.removeChild(messageElement);
+                    }
+                }, 1000);
+            }, 10000);
+        }
+
+        // === 新增：绘制小地图 ===
+        function drawMiniMap() {
+            if (!miniMapVisible) return; // 只在小地图可见时绘制
+            if (!miniMapCtx) return; // 确保上下文存在
+            const ctx = miniMapCtx;
+            const canvas = miniMapCanvas;
+            const centerX = canvas.width / 2;
+            const centerZ = canvas.height / 2;
+            // 清空画布
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            // 绘制背景 (绿色代表地面)
+            ctx.fillStyle = '#3d8c40';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            // 绘制道路 (简化为线段)
+            ctx.strokeStyle = '#333333';
+            ctx.lineWidth = 1 / miniMapScale; // 根据缩放调整线宽
+            ctx.beginPath();
+            for (let i = 0; i < roadPoints.length - 1; i++) {
+                const pointA = roadPoints[i];
+                const pointB = roadPoints[i + 1];
+                const x1 = centerX + pointA.x * miniMapScale;
+                const z1 = centerZ - pointA.z * miniMapScale; // Z轴翻转以匹配3D坐标系
+                const x2 = centerX + pointB.x * miniMapScale;
+                const z2 = centerZ - pointB.z * miniMapScale;
+                ctx.moveTo(x1, z1);
+                ctx.lineTo(x2, z2);
+            }
+            ctx.stroke();
+            // 绘制建筑物 (简化为矩形)
+            ctx.fillStyle = '#888888';
+            for (let building of buildings) {
+                const pos = building.position;
+                const size = building.children[0].geometry.parameters; // 假设第一个子对象是主体
+                const x = centerX + pos.x * miniMapScale;
+                const z = centerZ - pos.z * miniMapScale;
+                const w = size.width * miniMapScale;
+                const h = size.depth * miniMapScale; // depth 对应 Z 轴
+                ctx.fillRect(x - w/2, z - h/2, w, h);
+            }
+            // 绘制树木 (简化为圆点)
+            ctx.fillStyle = '#228B22';
+            for (let tree of trees) {
+                const pos = tree.position;
+                const x = centerX + pos.x * miniMapScale;
+                const z = centerZ - pos.z * miniMapScale;
+                ctx.beginPath();
+                ctx.arc(x, z, 1, 0, Math.PI * 2); // 半径为 1 像素
+                ctx.fill();
+            }
+            // 绘制自己的车 (红色)
+            const myX = centerX + car.position.x * miniMapScale;
+            const myZ = centerZ - car.position.z * miniMapScale;
+            ctx.fillStyle = 'red';
+            ctx.beginPath();
+            // === 修改：在小地图上放大车辆标记点 ===
+            ctx.arc(myX, myZ, 4, 0, Math.PI * 2); // 半径从 3 像素改为 4 像素
+            ctx.fill();
+            // 绘制其他玩家的车 (红色)
+            ctx.fillStyle = 'red';
+            for (const peerId in ghostCars) {
+                const ghostData = ghostCars[peerId];
+                const ghostPos = ghostData.state;
+                if (ghostPos) { // 确保状态存在
+                    const x = centerX + ghostPos.x * miniMapScale;
+                    const z = centerZ - ghostPos.z * miniMapScale;
+                    ctx.beginPath();
+                    // === 修改：在小地图上放大其他玩家车辆标记点 ===
+                    ctx.arc(x, z, 4, 0, Math.PI * 2); // 半径从 3 像素改为 4 像素
+                    ctx.fill();
+                }
+            }
+        }
+
+        // 动画循环
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            // === 新增：帧率限制逻辑 ===
+            if (frameTime > 0) { // 如果有帧时间限制
+                const deltaTime = (time - lastFrameTime) / 1000; // 将毫秒转换为秒
+                if (deltaTime < frameTime) {
+                    return; // 如果时间未到，跳过本次循环
+                }
+                lastFrameTime = time;
+            }
+            // === 修改结束 ===
+
+            const delta = clock.getDelta();
+            stats.fps = Math.round(1 / delta);
+            document.getElementById('fpsCounter').textContent = stats.fps;
+            if (document.getElementById('startScreen').style.display === 'none' &&
+                document.getElementById('settingsPanel').style.display === 'none' &&
+                document.getElementById('optimizedLoadingScreen').style.display === 'none' &&
+                document.getElementById('announcementScreen').style.display === 'none') {
+                updateCar(delta);
+            }
+            updateCamera();
+            // === 在动画循环中发送更新 ===
+            // 使用 setInterval 或 requestAnimationFrame 发送更新
+            // 这里简化处理，每帧都发送
+            sendPlayerUpdate();
+            // 清理超时的幽灵车
+            const now = Date.now();
+            for (const id in ghostCars) {
+                if (now - ghostCars[id].lastUpdate > 10000) { // 10秒超时
+                    console.log(`清理超时的幽灵车: ${id}`);
+                    removeGhostCar(id);
+                    // 也从连接中移除？
+                    if (connections[id]) {
+                         connections[id].close();
+                    }
+                }
+            }
+            // === 绘制小地图 ===
+            drawMiniMap();
+            renderer.render(scene, camera);
+        }
+
+        // 初始化游戏
+        init();
+    </script>
+</body>
+</html>
